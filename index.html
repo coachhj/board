@@ -98,6 +98,10 @@ details.arch summary{cursor:pointer;color:var(--muted);font-size:14px;padding:6p
 .pimg.loading{min-height:140px}
 .pcard[draggable="true"]{cursor:grab}
 .pcard.dragging{opacity:.35}
+.col-h[draggable="true"]{cursor:grab}
+.col.col-dragging{opacity:.4}
+.col.drop-left{box-shadow:-6px 0 0 -2px var(--phead)}
+.col.drop-right{box-shadow:6px 0 0 -2px var(--phead)}
 .dropline{height:4px;border-radius:4px;background:var(--phead);margin:-8px 0;box-shadow:0 0 0 2px rgba(255,255,255,.7)}
 .pbody a{color:#1f5fa8;word-break:break-all}
 .pfile{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:1px solid rgba(0,0,0,.12);background:rgba(255,255,255,.7);border-radius:10px;padding:9px 11px;margin:4px 0 6px;font-size:14px}
@@ -293,12 +297,12 @@ footer.copy a{color:var(--muted);margin-left:10px}
 <div id="lightbox" class="lightbox hidden"><img alt="크게 보기"></div>
 <div id="toast" class="toast hidden"></div>
 
-<footer class="copy">© Hannjoo Lee, KSC/PCC · hannjoo@gmail.com<a href="?admin=1">관리자</a></footer>
+<footer class="copy">© Hannjoo Lee, KSC/PCC · hannjoo@gmail.com<a href="?admin=1">관리자</a><span style="margin-left:10px;opacity:.6">v6</span></footer>
 
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInAnonymously, signInWithPopup, GoogleAuthProvider, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { getFirestore, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, addDoc, collection, query, where, onSnapshot, serverTimestamp, writeBatch } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, getDocFromCache, getDocs, setDoc, updateDoc, deleteDoc, addDoc, collection, query, where, onSnapshot, serverTimestamp, writeBatch } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 /* ===== 1. Firebase 설정 ===== */
 const firebaseConfig = {
@@ -313,6 +317,13 @@ const firebaseConfig = {
 const ADMIN_EMAIL = 'hannjoo@gmail.com';   // firestore.rules 의 이메일과 같아야 해요
 const ADMIN_NAME  = '진행자';               // 관리자가 글·댓글을 쓸 때 표시되는 이름
 
+/* ===== 3. 한도 ===== */
+const PHOTO_MAX_PX   = 800;                 // 사진 긴 변 픽셀
+const PDF_MAX        = 10 * 1024 * 1024;    // PDF 한 개 10MB
+const PDF_BOARD_MAX  = 50 * 1024 * 1024;    // 게시판당 PDF 합계 50MB
+const CHUNK_RAW      = 600000;              // PDF 조각 크기 (저장 시 약 800KB)
+const QUOTA          = 1024 * 1024 * 1024;  // Firestore 무료 저장 한도 1GiB
+
 /* ===== 색 ===== */
 const THEMES = {
   beige:    { name:'베이지', bg:'#f3efe6', head:'#6f8f7f' },
@@ -326,6 +337,7 @@ const AV_COLORS = ['#e07a5f','#3d8bba','#81b29a','#c9a227','#9b6fc4','#d1606f','
 
 const $ = s => document.querySelector(s);
 const CODE_RE = /^[A-Z0-9_-]{2,20}$/;
+const URL_RE = /(https?:\/\/[^\s<>"']+)/g;
 const store = {
   get(k){ try{ return localStorage.getItem(k) || ''; }catch(e){ return ''; } },
   set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
@@ -337,15 +349,18 @@ function show(id){
   window.scrollTo(0,0);
 }
 let toastTimer;
-function toast(t, ms_ = 2400){
+function toast(t, dur = 2400){
   const el = $('#toast'); el.textContent = t; el.classList.remove('hidden');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.add('hidden'), ms_);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.add('hidden'), dur);
 }
-function errToast(err){ console.error(err); toast('처리하지 못했어요. 권한이나 연결을 확인해 주세요.'); }
+const errCode = err => (err && (err.code || err.message)) ? ` (${String(err.code || err.message).slice(0,60)})` : '';
+function errToast(err){ console.error(err); toast('처리하지 못했어요. 권한이나 연결을 확인해 주세요.' + errCode(err), 6000); }
 const normCode = v => (v || '').trim().toUpperCase().replace(/\s+/g,'');
 const ms = ts => (ts && ts.toMillis) ? ts.toMillis() : Date.now();
+const getPos = p => (typeof p.pos === 'number') ? p.pos : ms(p.createdAt);
 const fmtDate = ts => { const d = new Date(ms(ts)); return `${d.getFullYear()}.${d.getMonth()+1}.${d.getDate()}`; };
 function fmtFull(ts){ const d = new Date(ms(ts)); return `${fmtDate(ts)} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; }
+function fmtBytes(n){ n = n || 0; if (n < 1024*1024) return `${Math.max(1, Math.round(n/1024))}KB`; if (n < 1024*1024*1024) return `${(n/1024/1024).toFixed(1)}MB`; return `${(n/1024/1024/1024).toFixed(2)}GB`; }
 function rel(ts){
   const s = Math.max(0, (Date.now() - ms(ts)) / 1000);
   if (s < 60) return '방금';
@@ -363,6 +378,15 @@ async function copy(text){
 const baseUrl = () => location.origin + location.pathname;
 const boardLink = code => `${baseUrl()}?b=${encodeURIComponent(code)}`;
 const theme = k => THEMES[k] || THEMES.beige;
+function saveBlob(blob, name){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+function bytesToB64(u8){ let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+function b64ToBytes(b64){ const bin = atob(b64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 if (firebaseConfig.apiKey.startsWith('여기에')) {
   show('#setupScreen');
@@ -371,12 +395,16 @@ if (firebaseConfig.apiKey.startsWith('여기에')) {
 
 const app  = initializeApp(firebaseConfig);
 const auth = getAuth(app);
-const db   = getFirestore(app);
+// 한 번 받은 사진·PDF는 기기에 저장해 두고 다시 받지 않음
+let db;
+try { db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager(), cacheSizeBytes: 200 * 1024 * 1024 }) }); }
+catch (e) { console.warn('기기 저장 사용 불가', e); db = getFirestore(app); }
 
 const state = {
   user:null, isAdmin:false, name:'', adminView:false,
   code:'', board:null, columns:[], posts:[], anon:[], comments:[], openCmts:new Set(),
-  unsub:[], boardsUnsub:null, compose:null, newTheme:'beige', allBoards:[]
+  unsub:[], boardsUnsub:null, compose:null, newTheme:'beige', allBoards:[],
+  drag:null, colDrag:null, pendingRender:false
 };
 const params = new URLSearchParams(location.search);
 
@@ -396,29 +424,43 @@ const stopListen = () => { state.unsub.forEach(f => f()); state.unsub = []; };
 const myName = () => state.adminView ? ADMIN_NAME : state.name;
 const bp = () => ['boards', state.code];
 
+/* ---------- 기기 저장 우선으로 문서 읽기 ---------- */
+async function cachedGet(ref){
+  try { const s = await getDocFromCache(ref); if (s.exists()) return s; } catch (e) {}
+  return getDoc(ref);
+}
+
 /* ---------- 사진 ---------- */
-const imgData = new Map();     // imageId -> dataURL
-const imgPending = new Map();  // imageId -> Promise
+const imgData = new Map();
+const imgPending = new Map();
 function loadImage(code, id){
   if (imgData.has(id)) return Promise.resolve(imgData.get(id));
   if (!imgPending.has(id)) {
-    imgPending.set(id, getDoc(doc(db,'boards',code,'images',id))
+    imgPending.set(id, cachedGet(doc(db,'boards',code,'images',id))
       .then(s => { const d = s.exists() ? s.data().data : ''; imgData.set(id, d); return d; })
       .catch(err => { console.error(err); imgPending.delete(id); return ''; }));
   }
   return imgPending.get(id);
 }
+// 화면에 보일 때만 사진을 받음
+const imgObserver = new IntersectionObserver(entries => {
+  entries.forEach(en => {
+    if (!en.isIntersecting) return;
+    const im = en.target; imgObserver.unobserve(im);
+    loadImage(im.dataset.code, im.dataset.id).then(src => { if (src) { im.src = src; im.classList.remove('loading'); } else im.remove(); });
+  });
+}, { rootMargin:'400px' });
+
 async function compressImage(file){
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
-    const MAX = 1000;
-    const r = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight));
+    const r = Math.min(1, PHOTO_MAX_PX / Math.max(img.naturalWidth, img.naturalHeight));
     const w = Math.round(img.naturalWidth * r), h = Math.round(img.naturalHeight * r);
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0,0,w,h); ctx.drawImage(img, 0, 0, w, h);
-    let q = 0.72, data = c.toDataURL('image/jpeg', q);
-    while (data.length > 500000 && q > 0.35) { q -= 0.1; data = c.toDataURL('image/jpeg', q); }
+    let q = 0.7, data = c.toDataURL('image/jpeg', q);
+    while (data.length > 200000 && q > 0.35) { q -= 0.1; data = c.toDataURL('image/jpeg', q); }
     if (data.length > 880000) throw new Error('too large');
     return data;
   } finally { URL.revokeObjectURL(url); }
@@ -426,12 +468,44 @@ async function compressImage(file){
 function openLightbox(src){ const lb = $('#lightbox'); lb.querySelector('img').src = src; lb.classList.remove('hidden'); }
 $('#lightbox').addEventListener('click', () => $('#lightbox').classList.add('hidden'));
 
+/* ---------- PDF ---------- */
+async function uploadPdf(file, onProgress){
+  const user = await ensureUser();
+  const buf = new Uint8Array(await file.arrayBuffer());
+  const id = newId(), n = Math.ceil(buf.length / CHUNK_RAW);
+  for (let i = 0; i < n; i++) {
+    const data = bytesToB64(buf.subarray(i * CHUNK_RAW, (i + 1) * CHUNK_RAW));
+    await setDoc(doc(db, ...bp(), 'chunks', `${id}_${i}`), { data, uid:user.uid, createdAt:serverTimestamp() });
+    onProgress && onProgress(Math.round((i + 1) / n * 100));
+  }
+  return { fileId:id, fileName:file.name.slice(0, 120), fileBytes:buf.length, fileChunks:n };
+}
+async function deleteChunks(p){
+  if (!p.fileId) return;
+  for (let i = 0; i < (p.fileChunks || 0); i++) await deleteDoc(doc(db, ...bp(), 'chunks', `${p.fileId}_${i}`)).catch(() => {});
+}
+async function downloadPdf(p){
+  toast('PDF 받는 중… 0%', 60000);
+  try {
+    const parts = [];
+    for (let i = 0; i < p.fileChunks; i++) {
+      const s = await cachedGet(doc(db, ...bp(), 'chunks', `${p.fileId}_${i}`));
+      if (!s.exists()) throw new Error('조각 없음');
+      parts.push(b64ToBytes(s.data().data));
+      toast(`PDF 받는 중… ${Math.round((i + 1) / p.fileChunks * 100)}%`, 60000);
+    }
+    saveBlob(new Blob(parts, { type:'application/pdf' }), p.fileName || 'file.pdf');
+    toast('내려받았어요.');
+  } catch (err) { errToast(err); }
+}
+const isPdf = f => f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
+
 /* ---------- 팝업 메뉴 ---------- */
 function openMenu(anchor, items){
   const m = $('#menu'); m.replaceChildren();
   items.forEach(([label, fn, danger]) => {
     const b = mk('button', danger ? 'danger' : '', label);
-    b.addEventListener('click', () => { closeMenu(); fn(); });
+    b.addEventListener('click', e => { e.stopPropagation(); closeMenu(); fn(); });
     m.append(b);
   });
   m.classList.remove('hidden');
@@ -491,7 +565,7 @@ $('#joinForm').addEventListener('submit', async e => {
 /* ---------- 게시판 ---------- */
 function openBoard(code, data, adminView){
   stopListen(); closeMenu();
-  Object.assign(state, { code, board:data, adminView, columns:[], posts:[], anon:[], comments:[], openCmts:new Set() });
+  Object.assign(state, { code, board:data, adminView, columns:[], posts:[], anon:[], comments:[], openCmts:new Set(), drag:null });
   $('#bAdmin').classList.toggle('hidden', !adminView);
   $('#bBack').textContent = adminView ? '← 관리자 목록' : '나가기';
   history.replaceState(null, '', adminView ? '?admin=1' : `?b=${encodeURIComponent(code)}`);
@@ -526,7 +600,7 @@ function openBoard(code, data, adminView){
 }
 function leaveBoard(){
   stopListen(); closeMenu();
-  if (state.adminView) { showAdmin(); return; }
+  if (state.adminView) { flushUsage(); showAdmin(); return; }
   history.replaceState(null, '', `?b=${encodeURIComponent(state.code)}`);
   $('#joinCode').value = state.code;
   renderRecent();
@@ -547,16 +621,49 @@ $('#bDownBtn').addEventListener('click', () => exportBoard(state.code, state.boa
 const isLocked = () => !!(state.board && state.board.locked);
 const canWrite = () => state.adminView || !isLocked();
 const cmtOn = () => !!(state.board && state.board.comments);
+const visibleP = p => state.adminView || !p.hidden;
+const isMine = p => p.kind === 'posts' && state.user && p.uid === state.user.uid;
+const canMove = p => state.adminView || (isMine(p) && !isLocked());
+// 한 칼럼의 글: 자리 번호가 큰(새) 글이 위
+const colList = colId => [...state.posts, ...state.anon].filter(p => visibleP(p) && p.columnId === colId).sort((a,b) => getPos(b) - getPos(a));
 
+/* ---------- 사용량 ---------- */
+function computeUsage(posts, comments){
+  const tb = s => (s || '').length * 3;
+  let bytes = 0, images = 0, files = 0, fileBytes = 0;
+  for (const p of posts) {
+    bytes += tb(p.title) + tb(p.text) + 300;
+    if (p.imageId) { images++; bytes += p.imageBytes || 150000; }
+    if (p.fileId) { files++; fileBytes += p.fileBytes || 0; bytes += Math.ceil((p.fileBytes || 0) * 4 / 3); }
+  }
+  for (const c of comments) bytes += tb(c.text) + 200;
+  return { posts:posts.length, images, files, fileBytes, bytes };
+}
+let usageTimer = null;
+function scheduleUsage(){
+  if (!state.adminView) return;
+  clearTimeout(usageTimer);
+  usageTimer = setTimeout(flushUsage, 4000);
+}
+function flushUsage(){
+  clearTimeout(usageTimer);
+  if (!state.adminView || !state.board || !state.code) return;
+  const u = computeUsage([...state.posts, ...state.anon], state.comments);
+  const o = state.board.usage || {};
+  if (o.posts === u.posts && o.images === u.images && o.files === u.files && o.bytes === u.bytes) return;
+  updateDoc(doc(db,'boards',state.code), { usage:u }).catch(err => console.warn(err));
+}
+
+/* ---------- 그리기 ---------- */
 function render(){
   if ($('#boardScreen').classList.contains('hidden') || !state.board) return;
+  if (state.drag || state.colDrag) { state.pendingRender = true; return; }
   const b = state.board, locked = isLocked(), t = theme(b.theme);
   const scr = $('#boardScreen');
   scr.style.setProperty('--pbg', t.bg); scr.style.setProperty('--phead', t.head);
 
-  const visible = p => state.adminView || !p.hidden;
-  const allPosts = [...state.posts, ...state.anon].filter(visible);
-  const people = new Set(state.posts.filter(visible).map(p => p.name).concat(cmtOn() ? state.comments.map(c => c.name) : []));
+  const allPosts = [...state.posts, ...state.anon].filter(visibleP);
+  const people = new Set(state.posts.filter(visibleP).map(p => p.name).concat(cmtOn() ? state.comments.map(c => c.name) : []));
   $('#bMeta').textContent = `코드 ${state.code} · 글 ${allPosts.length} · 참여 ${people.size}명 · ` + (state.adminView ? '관리자 보기' : state.name);
   $('#bTitle').textContent = b.title || '';
   const notice = $('#bNotice');
@@ -567,10 +674,11 @@ function render(){
     tg($('#bLockBtn'), locked, '🔒 잠김', '잠그기');
     tg($('#bColsBtn'), !!b.allowColumns, '참여자 칼럼 켬', '참여자 칼럼 끔');
     tg($('#bCmtBtn'), cmtOn(), '댓글 켬', '댓글 끔');
+    scheduleUsage();
   }
 
   const shelf = $('#shelf'); const keep = shelf.scrollLeft;
-  const nodes = state.columns.map(c => columnEl(c, allPosts.filter(p => p.columnId === c.id).sort((x,y) => ms(x.createdAt) - ms(y.createdAt))));
+  const nodes = state.columns.map(c => columnEl(c, colList(c.id)));
   if (state.adminView || (b.allowColumns && !locked)) {
     const nb = mk('button', 'newcol', '＋ 칼럼 추가');
     nb.addEventListener('click', () => openComposer({ mode:'column' }));
@@ -582,7 +690,7 @@ function render(){
 }
 
 function columnEl(c, list){
-  const col = mk('div', 'col');
+  const col = mk('div', 'col'); col.dataset.id = c.id;
   const h = mk('div', 'col-h' + (c.anon ? ' anon' : ''));
   h.append(mk('h3', '', c.title));
   if (c.anon) h.append(mk('span', 'tag', '익명'));
@@ -590,6 +698,13 @@ function columnEl(c, list){
     const d = mk('button', 'dots', '⋮'); d.setAttribute('aria-label', '칼럼 메뉴');
     d.addEventListener('click', e => { e.stopPropagation(); openMenu(d, columnMenu(c)); });
     h.append(d);
+    h.draggable = true; h.title = '끌어서 칼럼 순서를 바꿀 수 있어요';
+    h.addEventListener('dragstart', e => {
+      state.colDrag = c; col.classList.add('col-dragging'); closeMenu();
+      e.dataTransfer.effectAllowed = 'move';
+      try { e.dataTransfer.setData('text/plain', 'col:' + c.id); } catch (_) {}
+    });
+    h.addEventListener('dragend', endColDrag);
   }
   col.append(h);
   if (canWrite()) {
@@ -598,7 +713,107 @@ function columnEl(c, list){
     col.append(add);
   }
   list.forEach(p => col.append(cardEl(p)));
+
+  // 끌어다 놓기
+  col.addEventListener('dragover', e => {
+    if (state.colDrag) {
+      if (state.colDrag.id === c.id) return;
+      e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+      const r = col.getBoundingClientRect(), left = e.clientX < r.left + r.width / 2;
+      document.querySelectorAll('.col.drop-left,.col.drop-right').forEach(x => x.classList.remove('drop-left','drop-right'));
+      col.classList.add(left ? 'drop-left' : 'drop-right');
+      return;
+    }
+    const p = state.drag; if (!p || !!c.anon !== (p.kind === 'anon')) return;
+    e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+    const idx = dropIndex(col, e.clientY);
+    const line = dropLine();
+    const cards = [...col.querySelectorAll('.pcard:not(.dragging)')];
+    if (cards[idx]) col.insertBefore(line, cards[idx]); else col.append(line);
+  });
+  col.addEventListener('drop', e => {
+    if (state.colDrag) {
+      const moving = state.colDrag; if (moving.id === c.id) return;
+      e.preventDefault();
+      const r = col.getBoundingClientRect(), left = e.clientX < r.left + r.width / 2;
+      endColDrag();
+      placeColumn(moving, c, left);
+      return;
+    }
+    const p = state.drag; if (!p || !!c.anon !== (p.kind === 'anon')) return;
+    e.preventDefault();
+    const idx = dropIndex(col, e.clientY);
+    endDrag();
+    placeAt(p, c.id, idx);
+  });
   return col;
+}
+function dropIndex(col, y){
+  const cards = [...col.querySelectorAll('.pcard:not(.dragging)')];
+  let i = 0;
+  for (const el of cards) { const r = el.getBoundingClientRect(); if (y > r.top + r.height / 2) i++; else break; }
+  return i;
+}
+function endColDrag(){
+  document.querySelectorAll('.col.col-dragging,.col.drop-left,.col.drop-right').forEach(x => x.classList.remove('col-dragging','drop-left','drop-right'));
+  state.colDrag = null;
+  if (state.pendingRender && !state.drag) { state.pendingRender = false; render(); }
+}
+// 칼럼 moving 을 target 의 왼쪽(left) 또는 오른쪽에 두기
+async function placeColumn(moving, target, left){
+  const list = state.columns.filter(x => x.id !== moving.id);
+  const ti = list.findIndex(x => x.id === target.id);
+  const i = left ? ti : ti + 1;               // 끼워 넣을 자리
+  const prev = list[i - 1], next = list[i];
+  let order;
+  if (!prev && !next) order = Date.now();
+  else if (!prev) order = (next.order || 0) - 1000;
+  else if (!next) order = (prev.order || 0) + 1000;
+  else order = ((prev.order || 0) + (next.order || 0)) / 2;
+  try { await updateDoc(doc(db, ...bp(), 'columns', moving.id), { order }); } catch (err) { errToast(err); }
+}
+let lineEl = null;
+function dropLine(){ if (!lineEl) lineEl = mk('div', 'dropline'); return lineEl; }
+function endDrag(){
+  document.querySelectorAll('.pcard.dragging').forEach(el => el.classList.remove('dragging'));
+  if (lineEl) lineEl.remove();
+  state.drag = null;
+  if (state.pendingRender && !state.colDrag) { state.pendingRender = false; render(); }
+}
+
+// 칼럼 colId의 idx 번째 자리로 옮기기 (0 = 맨 위)
+async function placeAt(p, colId, idx){
+  const list = colList(colId).filter(x => x.id !== p.id);
+  const above = list[idx - 1], below = list[idx];
+  let pos;
+  if (!above && !below) pos = Date.now();
+  else if (!above) pos = getPos(below) + 1000;
+  else if (!below) pos = getPos(above) - 1000;
+  else pos = (getPos(above) + getPos(below)) / 2;
+  if (p.columnId === colId && getPos(p) === pos) return;
+  const patch = { columnId:colId, pos };
+  if (p.kind === 'posts') Object.assign(patch, fullFields(p));
+  try { await updateDoc(doc(db, ...bp(), p.kind, p.id), patch); } catch (err) { errToast(err); }
+}
+// 예전 글에도 빠진 칸이 없도록 채워서 저장
+function fullFields(p){
+  return {
+    title:p.title || '', text:p.text || '', color:COLORS[p.color] ? p.color : 'white',
+    imageId:p.imageId || '', imageBytes:p.imageBytes || 0,
+    fileId:p.fileId || '', fileName:p.fileName || '', fileBytes:p.fileBytes || 0, fileChunks:p.fileChunks || 0
+  };
+}
+function moveItems(p){
+  const list = colList(p.columnId), idx = list.findIndex(x => x.id === p.id);
+  const items = [];
+  if (idx > 0) items.push(['⇈ 맨 위로', () => placeAt(p, p.columnId, 0)], ['↑ 한 칸 위로', () => placeAt(p, p.columnId, idx - 1)]);
+  if (idx > -1 && idx < list.length - 1) items.push(['↓ 한 칸 아래로', () => placeAt(p, p.columnId, idx + 1)]);
+  const targets = state.columns.filter(c => c.id !== p.columnId && !!c.anon === (p.kind === 'anon'));
+  if (targets.length) items.push(['→ 다른 칼럼으로 이동…', () => {
+    const anchor = document.querySelector(`[data-pid="${p.id}"] .dots`) || $('#shelf');
+    openMenu(anchor, targets.map(c => [c.title, () => placeAt(p, c.id, 0)]));
+  }]);
+  return items;
 }
 
 function columnMenu(c){
@@ -615,7 +830,7 @@ function columnMenu(c){
   if (idx > 0) items.push(['◀ 왼쪽으로', () => swap(idx - 1)]);
   if (idx < state.columns.length - 1) items.push(['오른쪽으로 ▶', () => swap(idx + 1)]);
   items.push(['칼럼 삭제', async () => {
-    if (!confirm(`‘${c.title}’ 칼럼과 그 안의 글·사진·댓글을 모두 삭제할까요? 되돌릴 수 없어요.`)) return;
+    if (!confirm(`‘${c.title}’ 칼럼과 그 안의 글·사진·PDF·댓글을 모두 삭제할까요? 되돌릴 수 없어요.`)) return;
     try {
       for (const p of [...state.posts, ...state.anon].filter(p => p.columnId === c.id)) await deletePostDeep(p);
       await deleteDoc(ref);
@@ -627,34 +842,57 @@ function columnMenu(c){
 async function deletePostDeep(p){
   for (const cm of state.comments.filter(x => x.postId === p.id)) await deleteDoc(doc(db, ...bp(), 'comments', cm.id));
   if (p.imageId) await deleteDoc(doc(db, ...bp(), 'images', p.imageId)).catch(() => {});
+  await deleteChunks(p);
   await deleteDoc(doc(db, ...bp(), p.kind, p.id));
 }
 
+function appendLinked(el, str){
+  let last = 0;
+  for (const m of str.matchAll(URL_RE)) {
+    if (m.index > last) el.append(document.createTextNode(str.slice(last, m.index)));
+    const a = mk('a', '', m[0]); a.href = m[0]; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    el.append(a); last = m.index + m[0].length;
+  }
+  if (last < str.length) el.append(document.createTextNode(str.slice(last)));
+}
 function bodyEl(text){
   const wrap = mk('div', 'pbody'); let ul = null;
   for (const line of (text || '').split('\n')) {
     const m = line.match(/^\s*[-*•]\s+(.*)$/);
-    if (m) { if (!ul) { ul = mk('ul'); wrap.append(ul); } ul.append(mk('li', '', m[1])); }
-    else { ul = null; wrap.append(mk('p', '', line || ' ')); }
+    if (m) { if (!ul) { ul = mk('ul'); wrap.append(ul); } const li = mk('li'); appendLinked(li, m[1]); ul.append(li); }
+    else { ul = null; const p = mk('p'); if (line) appendLinked(p, line); else p.textContent = ' '; wrap.append(p); }
   }
   return wrap;
 }
 
 function cardEl(p){
   const el = mk('article', 'pcard' + (p.hidden ? ' is-hidden' : ''));
+  el.dataset.pid = p.id;
   el.style.background = COLORS[p.color] || COLORS.white;
+  if (canMove(p)) {
+    el.draggable = true;
+    el.addEventListener('dragstart', e => {
+      state.drag = p; el.classList.add('dragging'); closeMenu();
+      e.dataTransfer.effectAllowed = 'move';
+      try { e.dataTransfer.setData('text/plain', p.id); } catch (_) {}
+    });
+    el.addEventListener('dragend', endDrag);
+  }
   const top = mk('div', 'ptop');
   if (p.title) top.append(mk('h4', '', p.title)); else top.append(mk('span', 'grow'));
 
-  const mine = p.kind === 'posts' && state.user && p.uid === state.user.uid;
-  const items = [];
+  const mine = isMine(p);
+  const items = canMove(p) ? moveItems(p) : [];
   if (state.adminView) {
     if (mine) items.push(['수정', () => openComposer({ mode:'post', editing:p })]);
     items.push([p.hidden ? '다시 보이기' : '숨기기', () => updateDoc(doc(db, ...bp(), p.kind, p.id), { hidden: !p.hidden }).catch(errToast)]);
-    items.push(['삭제', () => { if (confirm('이 글을 삭제할까요? 사진과 댓글도 함께 지워져요.')) deletePostDeep(p).catch(errToast); }, true]);
+    items.push(['삭제', () => { if (confirm('이 글을 삭제할까요? 사진·PDF·댓글도 함께 지워져요.')) deletePostDeep(p).catch(errToast); }, true]);
   } else if (mine && !isLocked()) {
     items.push(['수정', () => openComposer({ mode:'post', editing:p })]);
-    items.push(['삭제', () => { if (confirm('내 글을 삭제할까요?')) deleteDoc(doc(db, ...bp(), 'posts', p.id)).catch(errToast); }, true]);
+    items.push(['삭제', async () => {
+      if (!confirm('내 글을 삭제할까요?')) return;
+      try { await deleteChunks(p); await deleteDoc(doc(db, ...bp(), 'posts', p.id)); } catch (err) { errToast(err); }
+    }, true]);
   }
   if (items.length) {
     const d = mk('button', 'dots', '⋮'); d.setAttribute('aria-label', '글 메뉴');
@@ -664,14 +902,20 @@ function cardEl(p){
   if (p.title || items.length) el.append(top);
 
   if (p.imageId) {
-    const im = mk('img', 'pimg'); im.alt = '첨부 사진';
+    const im = mk('img', 'pimg'); im.alt = '첨부 사진'; im.draggable = false;
     const cached = imgData.get(p.imageId);
     if (cached) im.src = cached;
-    else { im.classList.add('loading'); loadImage(state.code, p.imageId).then(src => { if (src) { im.src = src; im.classList.remove('loading'); } else im.remove(); }); }
+    else { im.classList.add('loading'); im.dataset.code = state.code; im.dataset.id = p.imageId; imgObserver.observe(im); }
     im.addEventListener('click', () => { if (im.src) openLightbox(im.src); });
     el.append(im);
   }
   if (p.text) el.append(bodyEl(p.text));
+  if (p.fileId) {
+    const f = mk('button', 'pfile'); f.type = 'button'; f.title = 'PDF 내려받기';
+    f.append(mk('span', '', '📄'), mk('span', 'fn', p.fileName || 'PDF'), mk('span', 'fs', fmtBytes(p.fileBytes) + ' ⬇'));
+    f.addEventListener('click', () => downloadPdf(p));
+    el.append(f);
+  }
 
   const by = mk('div', 'pby');
   by.append(mk('b', '', p.kind === 'anon' ? '익명' : (p.name || '')), mk('span', '', '· ' + rel(p.createdAt)));
@@ -691,7 +935,8 @@ function cardEl(p){
     shown.forEach(c => {
       const row = mk('div', 'cmt'), b = mk('div', 'cb');
       const n = mk('div', 'cn', c.name); n.append(mk('span', 'ct', rel(c.createdAt)));
-      b.append(n, mk('div', 'cx', c.text));
+      const cx = mk('div', 'cx'); appendLinked(cx, c.text || '');
+      b.append(n, cx);
       row.append(avatar(c.name), b);
       if (state.adminView || (state.user && c.uid === state.user.uid && !isLocked())) {
         const x = mk('button', 'del', '✕'); x.title = '댓글 삭제';
@@ -724,13 +969,19 @@ function setPreview(src){
   if (src) { pv.querySelector('img').src = src; pv.classList.remove('hidden'); $('#cPhotoBtn').textContent = '📷 사진 바꾸기'; }
   else { pv.classList.add('hidden'); pv.querySelector('img').removeAttribute('src'); $('#cPhotoBtn').textContent = '📷 사진 넣기'; }
 }
+function setPdfChip(name, bytes){
+  const chip = $('#cPdfChip');
+  if (name) { $('#cPdfName').textContent = `📄 ${name} (${fmtBytes(bytes)})`; chip.classList.remove('hidden'); $('#cPdfBtn').textContent = '📄 PDF 바꾸기'; }
+  else { chip.classList.add('hidden'); $('#cPdfBtn').textContent = '📄 PDF 넣기'; }
+}
+const msgLine = t => { $('#cPhotoMsg').textContent = t || ''; };
 
 function openComposer(c){
   state.compose = c;
   const t = $('#cTitle'), x = $('#cText'), note = $('#cNote');
   note.classList.add('hidden'); $('#cAnonWrap').classList.add('hidden');
-  [t, x, $('#cHint'), $('#cPhotoRow'), sw].forEach(e => e.classList.remove('hidden'));
-  $('#cPhotoMsg').textContent = ''; setPreview(null);
+  [t, x, $('#cHint'), $('#cPhotoRow'), sw, $('#cPdfBtn')].forEach(e => e.classList.remove('hidden'));
+  msgLine(''); setPreview(null); setPdfChip(null);
   $('#cSave').textContent = '올리기';
 
   if (c.mode === 'post') {
@@ -739,12 +990,14 @@ function openComposer(c){
     c.column = col;
     $('#cHead').textContent = ed ? '글 수정' : `‘${col.title || ''}’에 글쓰기`;
     t.value = ed ? (ed.title || '') : ''; t.placeholder = '제목 (선택)'; t.maxLength = 100;
-    x.value = ed ? (ed.text || '') : ''; x.placeholder = '내용을 적어 주세요'; x.maxLength = 2000;
-    c.newImage = null; c.removeImage = false;
+    x.value = ed ? (ed.text || '') : ''; x.placeholder = '내용을 적어 주세요 (링크를 붙이면 눌러서 열 수 있어요)'; x.maxLength = 2000;
+    c.newImage = null; c.removeImage = false; c.newFile = null; c.removeFile = false;
     if (ed && ed.imageId) loadImage(state.code, ed.imageId).then(src => { if (state.compose === c && !c.newImage && !c.removeImage) setPreview(src); });
+    if (ed && ed.fileId) setPdfChip(ed.fileName, ed.fileBytes);
+    if (col.anon) $('#cPdfBtn').classList.add('hidden');   // 익명 칼럼은 PDF 불가
     setColor(ed ? (ed.color || 'white') : (store.get('lb_color') || 'white'));
     if (col.anon && !ed) {
-      note.textContent = '익명 칼럼이에요. 이름이 저장되지 않아 진행자도 누가 썼는지 알 수 없고, 올린 뒤에는 고치거나 지울 수 없어요.';
+      note.textContent = '익명 칼럼이에요. 이름이 저장되지 않아 진행자도 누가 썼는지 알 수 없고, 올린 뒤에는 고치거나 지울 수 없어요. (PDF는 첨부할 수 없어요)';
       note.classList.remove('hidden');
     }
     if (ed) $('#cSave').textContent = '저장';
@@ -764,9 +1017,9 @@ function openComposer(c){
   $('#composer').classList.remove('hidden');
   setTimeout(() => (c.mode === 'comment' ? x : t).focus(), 50);
 }
-function closeComposer(){ $('#composer').classList.add('hidden'); state.compose = null; $('#cFile').value = ''; }
-$('#cCancel').addEventListener('click', closeComposer);
-$('#composer').addEventListener('click', e => { if (e.target.id === 'composer') closeComposer(); });
+function closeComposer(){ $('#composer').classList.add('hidden'); state.compose = null; $('#cFile').value = ''; $('#cPdf').value = ''; }
+$('#cCancel').addEventListener('click', () => { if (!$('#cSave').disabled) closeComposer(); });
+$('#composer').addEventListener('click', e => { if (e.target.id === 'composer' && !$('#cSave').disabled) closeComposer(); });
 $('#cText').addEventListener('input', updateCount);
 function updateCount(){
   const x = $('#cText');
@@ -776,22 +1029,35 @@ $('#cPhotoBtn').addEventListener('click', () => $('#cFile').click());
 $('#cFile').addEventListener('change', async () => {
   const f = $('#cFile').files[0]; const c = state.compose;
   if (!f || !c) return;
-  $('#cPhotoMsg').textContent = '사진 줄이는 중…';
+  msgLine('사진 줄이는 중…');
   try {
     const data = await compressImage(f);
     if (state.compose !== c) return;
     c.newImage = data; c.removeImage = false;
-    setPreview(data);
-    $('#cPhotoMsg').textContent = '';
+    setPreview(data); msgLine('');
   } catch (err) {
     console.error(err);
-    $('#cPhotoMsg').textContent = '이 사진은 넣을 수 없어요. 다른 사진을 골라 주세요.';
+    msgLine('이 사진은 넣을 수 없어요. 다른 사진을 골라 주세요.');
   } finally { $('#cFile').value = ''; }
 });
-$('#cPrevDel').addEventListener('click', () => {
-  const c = state.compose; if (!c) return;
-  c.newImage = null; c.removeImage = true; setPreview(null);
+$('#cPrevDel').addEventListener('click', () => { const c = state.compose; if (!c) return; c.newImage = null; c.removeImage = true; setPreview(null); });
+
+function boardPdfUsed(exceptPost){
+  return state.posts.filter(p => p.fileId && (!exceptPost || p.id !== exceptPost.id)).reduce((s, p) => s + (p.fileBytes || 0), 0);
+}
+$('#cPdfBtn').addEventListener('click', () => $('#cPdf').click());
+$('#cPdf').addEventListener('change', () => {
+  const f = $('#cPdf').files[0]; const c = state.compose;
+  $('#cPdf').value = '';
+  if (!f || !c) return;
+  if (!isPdf(f)) { msgLine('PDF 파일만 넣을 수 있어요.'); return; }
+  if (f.size > PDF_MAX) { msgLine(`PDF는 10MB까지 넣을 수 있어요. (이 파일 ${fmtBytes(f.size)})`); return; }
+  const used = boardPdfUsed(c.editing);
+  if (used + f.size > PDF_BOARD_MAX) { msgLine(`이 게시판의 PDF 공간(50MB)이 부족해요. 남은 공간 ${fmtBytes(Math.max(0, PDF_BOARD_MAX - used))}`); return; }
+  c.newFile = f; c.removeFile = false;
+  setPdfChip(f.name, f.size); msgLine('');
 });
+$('#cPdfDel').addEventListener('click', () => { const c = state.compose; if (!c) return; c.newFile = null; c.removeFile = true; setPdfChip(null); });
 
 $('#cSave').addEventListener('click', async () => {
   const c = state.compose; if (!c) return;
@@ -802,18 +1068,31 @@ $('#cSave').addEventListener('click', async () => {
     if (c.mode === 'post') {
       const ed = c.editing;
       let imageId = ed && !c.removeImage ? (ed.imageId || '') : '';
-      if (!title && !text && !c.newImage && !imageId) { toast('제목, 내용, 사진 중 하나는 넣어 주세요.'); return; }
+      let imageBytes = imageId ? (ed.imageBytes || 0) : 0;
+      let file = ed && !c.removeFile && ed.fileId ? { fileId:ed.fileId, fileName:ed.fileName || '', fileBytes:ed.fileBytes || 0, fileChunks:ed.fileChunks || 0 }
+                                                   : { fileId:'', fileName:'', fileBytes:0, fileChunks:0 };
+      if (!title && !text && !c.newImage && !imageId && !c.newFile && !file.fileId) { toast('제목, 내용, 사진, PDF 중 하나는 넣어 주세요.'); return; }
       if (c.newImage) {
+        msgLine('사진 올리는 중…');
         const r = await addDoc(collection(db, ...bp(), 'images'), { data:c.newImage, createdAt:serverTimestamp() });
-        imageId = r.id; imgData.set(r.id, c.newImage);
+        imageId = r.id; imageBytes = c.newImage.length; imgData.set(r.id, c.newImage);
+      }
+      if (c.newFile && !c.column.anon) {
+        file = await uploadPdf(c.newFile, pct => msgLine(`PDF 올리는 중… ${pct}%`));
       }
       const color = COLORS[c.color] ? c.color : 'white';
+      const body = { title, text, color, imageId, imageBytes };
       if (ed) {
-        await updateDoc(doc(db, ...bp(), 'posts', ed.id), { title, text, color, imageId });
-      } else if (c.column.anon) {
-        await addDoc(collection(db, ...bp(), 'anon'), { title, text, color, imageId, columnId:c.column.id, createdAt:serverTimestamp(), hidden:false });
+        await updateDoc(doc(db, ...bp(), 'posts', ed.id), { ...body, ...file, columnId:ed.columnId, pos:getPos(ed) });
+        if (ed.fileId && ed.fileId !== file.fileId) deleteChunks(ed);
       } else {
-        await addDoc(collection(db, ...bp(), 'posts'), { title, text, color, imageId, columnId:c.column.id, name:myName(), uid:user.uid, createdAt:serverTimestamp(), hidden:false });
+        const top = colList(c.column.id)[0];
+        const pos = Math.max(Date.now(), top ? getPos(top) + 1 : 0);
+        if (c.column.anon) {
+          await addDoc(collection(db, ...bp(), 'anon'), { ...body, columnId:c.column.id, pos, createdAt:serverTimestamp(), hidden:false });
+        } else {
+          await addDoc(collection(db, ...bp(), 'posts'), { ...body, ...file, columnId:c.column.id, pos, name:myName(), uid:user.uid, createdAt:serverTimestamp(), hidden:false });
+        }
       }
       store.set('lb_color', color);
     } else if (c.mode === 'comment') {
@@ -829,33 +1108,35 @@ $('#cSave').addEventListener('click', async () => {
       });
       setTimeout(() => { const s = $('#shelf'); s.scrollLeft = s.scrollWidth; }, 300);
     }
+    btn.disabled = false;
     closeComposer();
   } catch (err) {
     console.error(err);
-    toast(isLocked() ? '게시판이 잠겨 있어 올릴 수 없어요.' : '올리지 못했어요. 잠시 후 다시 시도해 주세요.');
+    msgLine('');
+    toast(isLocked() ? '게시판이 잠겨 있어 올릴 수 없어요.' : '올리지 못했어요. 잠시 후 다시 시도해 주세요.' + errCode(err), 6000);
   } finally { btn.disabled = false; }
 });
 
 /* ---------- 내려받기 (사진이 들어간 html 한 파일) ---------- */
 const esc = s => String(s ?? '').replace(/[&<>"]/g, ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[ch]));
+const linkHtml = s => esc(s).replace(URL_RE, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
 function bodyHtml(text){
   let out = '', inList = false;
   for (const line of (text || '').split('\n')) {
     const m = line.match(/^\s*[-*•]\s+(.*)$/);
-    if (m) { if (!inList) { out += '<ul>'; inList = true; } out += `<li>${esc(m[1])}</li>`; }
-    else { if (inList) { out += '</ul>'; inList = false; } out += `<p>${line ? esc(line) : '&nbsp;'}</p>`; }
+    if (m) { if (!inList) { out += '<ul>'; inList = true; } out += `<li>${linkHtml(m[1])}</li>`; }
+    else { if (inList) { out += '</ul>'; inList = false; } out += `<p>${line ? linkHtml(line) : '&nbsp;'}</p>`; }
   }
   return out + (inList ? '</ul>' : '');
 }
 async function exportBoard(code, board, asAdmin){
-  toast('파일을 만드는 중…', 8000);
+  toast('파일을 만드는 중…', 15000);
   try {
     const base = ['boards', code];
     const qv = c => asAdmin ? collection(db, ...base, c) : query(collection(db, ...base, c), where('hidden','==',false));
-    const withC = !!board.comments;
     const [cs, ps, as, cm] = await Promise.all([
       getDocs(collection(db, ...base, 'columns')), getDocs(qv('posts')), getDocs(qv('anon')),
-      withC ? getDocs(collection(db, ...base, 'comments')) : Promise.resolve({ docs:[] })
+      board.comments ? getDocs(collection(db, ...base, 'comments')) : Promise.resolve({ docs:[] })
     ]);
     const cols = cs.docs.map(d => ({ id:d.id, ...d.data() })).sort((a,b) => (a.order||0) - (b.order||0));
     const posts = [...ps.docs.map(d => ({ id:d.id, kind:'posts', ...d.data() })), ...as.docs.map(d => ({ id:d.id, kind:'anon', ...d.data() }))];
@@ -865,7 +1146,7 @@ async function exportBoard(code, board, asAdmin){
     const t = theme(board.theme), now = new Date();
 
     const colHtml = cols.map(c => {
-      const list = posts.filter(p => p.columnId === c.id).sort((a,b) => ms(a.createdAt) - ms(b.createdAt));
+      const list = posts.filter(p => p.columnId === c.id).sort((a,b) => getPos(b) - getPos(a));
       const cards = list.map(p => {
         const cc = cmts.filter(x => x.postId === p.id).sort((a,b) => ms(a.createdAt) - ms(b.createdAt));
         return `<div class="card" style="background:${COLORS[p.color] || '#fff'}">`
@@ -873,8 +1154,9 @@ async function exportBoard(code, board, asAdmin){
           + (p.title ? `<h4>${esc(p.title)}</h4>` : '')
           + (p.imageId && imgs[p.imageId] ? `<img src="${imgs[p.imageId]}" alt="사진">` : '')
           + (p.text ? `<div class="body">${bodyHtml(p.text)}</div>` : '')
+          + (p.fileId ? `<div class="file">📄 ${esc(p.fileName)} (${fmtBytes(p.fileBytes)}) <small>— 파일은 게시판에서 내려받으세요</small></div>` : '')
           + `<div class="by"><b>${esc(p.kind === 'anon' ? '익명' : p.name)}</b> · ${fmtFull(p.createdAt)}</div>`
-          + (cc.length ? `<div class="cmts">${cc.map(x => `<div class="cm"><b>${esc(x.name)}</b> <span>${fmtFull(x.createdAt)}</span><div>${esc(x.text).replace(/\n/g,'<br>')}</div></div>`).join('')}</div>` : '')
+          + (cc.length ? `<div class="cmts">${cc.map(x => `<div class="cm"><b>${esc(x.name)}</b> <span>${fmtFull(x.createdAt)}</span><div>${linkHtml(x.text).replace(/\n/g,'<br>')}</div></div>`).join('')}</div>` : '')
           + `</div>`;
       }).join('');
       return `<section class="col"><h3 class="${c.anon ? 'anon' : ''}">${esc(c.title)}${c.anon ? ' <small>익명</small>' : ''}</h3>${cards || '<p class="none">글 없음</p>'}</section>`;
@@ -889,7 +1171,8 @@ header{padding:24px 28px 8px}header h1{margin:0;font-size:26px}header p{margin:4
 .col h3.anon{background:#8a76bf}.col h3 small{font-size:11px;opacity:.85}
 .card{border-radius:12px;padding:12px 14px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.1);break-inside:avoid}
 .card h4{margin:0 0 6px;font-size:17px}.card img{width:100%;border-radius:8px;margin:2px 0 6px}
-.body{font-size:14.5px;line-height:1.6}.body p{margin:0}.body ul{margin:2px 0;padding-left:20px}
+.body{font-size:14.5px;line-height:1.6}.body p{margin:0}.body ul{margin:2px 0;padding-left:20px}a{color:#1f5fa8;word-break:break-all}
+.file{font-size:13px;background:rgba(255,255,255,.7);border:1px solid rgba(0,0,0,.1);border-radius:8px;padding:6px 9px;margin:6px 0}.file small{color:#888}
 .by{font-size:12px;color:#6b665c;margin-top:6px}.hid{font-size:11px;color:#a33}
 .cmts{border-top:1px solid rgba(0,0,0,.1);margin-top:8px;padding-top:4px}.cm{font-size:13px;padding:4px 0;line-height:1.5}.cm span{color:#888;font-size:11px}
 .none{color:#999;font-size:13px}footer{text-align:center;color:#888;font-size:12px;padding:0 0 24px}
@@ -901,12 +1184,9 @@ header{padding:24px 28px 8px}header h1{margin:0;font-size:26px}header p{margin:4
 
     const ymd = `${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}`;
     const safe = (board.title || code).replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0,40) || code;
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([html], { type:'text/html;charset=utf-8' }));
-    a.download = `${safe}_${code}_${ymd}.html`;
-    document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    saveBlob(new Blob([html], { type:'text/html;charset=utf-8' }), `${safe}_${code}_${ymd}.html`);
     toast('내려받았어요.');
+    if (asAdmin) updateDoc(doc(db,'boards',code), { usage:computeUsage(posts, cmts) }).catch(() => {});
   } catch (err) { errToast(err); }
 }
 
@@ -943,14 +1223,39 @@ function renderAdmin(){
     $('#archList').replaceChildren(...arch.map(boardRow));
     $('#archCount').textContent = arch.length;
     $('#archBox').classList.toggle('hidden', !arch.length);
+    renderUsageTotal();
   }, err => { console.error(err); toast('게시판 목록을 불러오지 못했어요.'); });
 }
+function renderUsageTotal(){
+  const total = state.allBoards.reduce((s, b) => s + ((b.usage && b.usage.bytes) || 0), 0);
+  const missing = state.allBoards.filter(b => !b.usage).length;
+  const pct = Math.min(100, total / QUOTA * 100);
+  $('#usageBar').style.width = pct.toFixed(1) + '%';
+  $('#usageBox').classList.toggle('warn', pct >= 80);
+  $('#usageText').textContent = `약 ${fmtBytes(total)} / 1GiB 사용 (${pct.toFixed(1)}%)`
+    + (pct >= 80 ? ' ⚠️ 정리가 필요해요' : '') + (missing ? ` · 미계산 ${missing}개` : '');
+}
+$('#usageBtn').addEventListener('click', async () => {
+  const btn = $('#usageBtn'); btn.disabled = true; btn.textContent = '계산 중…';
+  try {
+    for (const b of state.allBoards) {
+      const base = ['boards', b.code];
+      const [ps, as, cm] = await Promise.all(['posts','anon','comments'].map(c => getDocs(collection(db, ...base, c))));
+      const u = computeUsage([...ps.docs, ...as.docs].map(d => d.data()), cm.docs.map(d => d.data()));
+      await updateDoc(doc(db, ...base), { usage:u });
+    }
+    toast('사용량을 다시 계산했어요.');
+  } catch (err) { errToast(err); }
+  finally { btn.disabled = false; btn.textContent = '전체 다시 계산'; }
+});
 function boardRow(b){
   const li = mk('li');
   const dot = mk('span', 'dot'); dot.style.background = theme(b.theme).bg;
   const t = mk('div', 'bt'), title = mk('b', '', b.title || b.code);
   if (b.locked) title.append(mk('span', 'pill lock', '잠김'));
-  t.append(title, mk('small', '', `코드 ${b.code} · ${fmtDate(b.createdAt)}`));
+  const u = b.usage;
+  t.append(title, mk('small', '', `코드 ${b.code} · ${fmtDate(b.createdAt)}`),
+    mk('span', 'us', u ? `글 ${u.posts} · 사진 ${u.images} · PDF ${u.files}(${fmtBytes(u.fileBytes)}/50MB) · 약 ${fmtBytes(u.bytes)}` : '사용량 미계산 (열어 보거나 ‘전체 다시 계산’)'));
   li.append(dot, t);
   const add = (label, cls, fn) => { const x = mk('button', 'btn sm ' + cls, label); x.addEventListener('click', fn); li.append(x); };
   add('열기', '', () => openBoard(b.code, b, true));
@@ -961,12 +1266,12 @@ function boardRow(b){
   return li;
 }
 async function deleteBoard(b){
-  const typed = prompt(`‘${b.title}’ 게시판을 글·사진·댓글까지 모두 삭제합니다. 되돌릴 수 없어요.\n필요하면 먼저 ‘내려받기’로 보관해 두세요.\n\n삭제하려면 게시판 코드 ${b.code} 를 입력하세요.`);
+  const typed = prompt(`‘${b.title}’ 게시판을 글·사진·PDF·댓글까지 모두 삭제합니다. 되돌릴 수 없어요.\n필요하면 먼저 ‘내려받기’로 보관해 두세요.\n\n삭제하려면 게시판 코드 ${b.code} 를 입력하세요.`);
   if (typed === null) return;
   if (normCode(typed) !== b.code) { toast('코드가 달라서 삭제하지 않았어요.'); return; }
-  toast('삭제하는 중…', 15000);
+  toast('삭제하는 중…', 30000);
   try {
-    for (const sub of ['comments','images','posts','anon','columns']) {
+    for (const sub of ['comments','images','chunks','posts','anon','columns']) {
       const snap = await getDocs(collection(db,'boards',b.code,sub));
       let batch = writeBatch(db), n = 0;
       for (const d of snap.docs) {
