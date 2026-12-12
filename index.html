@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>학습게시판</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f3efe6; --ink:#2b2a27; --muted:#7a756b; --line:#e2dccf;
+  --brand:#2f5d50; --danger:#b4443a; --violet:#4a3d7a;
+  --c-yellow:#fff3b0; --c-pink:#ffd9df; --c-blue:#d6e9ff; --c-green:#d8f2da; --c-purple:#e8defe; --c-white:#ffffff;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:'Noto Sans KR',system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);-webkit-text-size-adjust:100%}
+button{font:inherit;cursor:pointer;color:inherit}
+input,textarea{font:inherit;color:inherit}
+.hidden{display:none!important}
+.screen{min-height:100vh;padding-bottom:60px}
+
+/* 패널 */
+.center{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px 16px 72px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:16px;padding:28px 24px;width:100%;max-width:400px;box-shadow:0 6px 24px rgba(0,0,0,.06)}
+.panel.wide{max-width:720px}
+.panel h1{margin:0 0 4px;font-size:24px}
+.panel h3,.wrap h3{margin:24px 0 8px;font-size:16px}
+.sub{margin:0 0 16px;color:var(--muted);font-size:14px;line-height:1.6}
+label.f{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px}
+.inp{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:10px;font-size:16px;background:#fff}
+.inp:focus,textarea:focus{outline:2px solid var(--brand);border-color:transparent}
+.btn{border:0;border-radius:10px;padding:12px 16px;background:var(--brand);color:#fff;font-weight:700}
+.btn:disabled{opacity:.5;cursor:default}
+.btn.block{width:100%;margin-top:20px}
+.btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line);font-weight:500}
+.btn.sm{padding:6px 10px;font-size:13px;font-weight:500;border-radius:8px}
+.msg{min-height:20px;margin-top:10px;font-size:13px;color:var(--danger)}
+.row{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}
+.row > div{flex:1;min-width:140px}
+.chk{display:flex;align-items:center;gap:6px;font-size:14px;padding:10px 0}
+.recent{margin-top:22px;padding-top:16px;border-top:1px solid var(--line)}
+.recent .lbl{font-size:13px;color:var(--muted);margin-bottom:8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:#faf8f3;border-radius:999px;padding:7px 12px;font-size:13px}
+.chip small{color:var(--muted);margin-left:4px}
+
+/* 목록 */
+.blist{list-style:none;margin:0;padding:0}
+.blist li{display:flex;align-items:center;gap:8px;padding:12px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.blist .bt{flex:1;min-width:160px}
+.blist .bt b{display:block}
+.blist .bt small{color:var(--muted)}
+.pill{font-size:11px;padding:2px 8px;border-radius:999px;background:#e6efe9;color:var(--brand);margin-left:6px;vertical-align:middle;font-weight:500}
+.pill.lock{background:#f3e1df;color:var(--danger)}
+.pill.anon{background:#e9e4f7;color:var(--violet)}
+
+/* 상단 바 */
+header.top{position:sticky;top:0;z-index:20;background:rgba(243,239,230,.96);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+.top-row{display:flex;align-items:center;gap:10px;padding:12px 16px 8px;max-width:1400px;margin:0 auto}
+.top-row h2{margin:0;font-size:18px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top-row .crumb{display:block;font-size:12px;color:var(--muted);font-weight:400}
+.me{font-size:13px;color:var(--muted);white-space:nowrap}
+.tabs{display:flex;gap:6px;padding:0 16px 10px;max-width:1400px;margin:0 auto;flex-wrap:wrap;align-items:center}
+.tab{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;font-size:14px;color:var(--muted)}
+.tab.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.tab .cnt{opacity:.75;margin-left:4px;font-size:12px}
+.admintools{margin-left:auto;display:flex;gap:6px}
+.banner{max-width:1368px;margin:12px 16px 0;padding:10px 14px;border-radius:10px;font-size:14px;line-height:1.5}
+@media(min-width:1400px){.banner{margin:12px auto 0}}
+.banner.lock{background:#f3e1df;color:#7d2f28}
+.banner.anon{background:#e9e4f7;color:var(--violet)}
+
+/* 모임 화면 */
+.wrap{max-width:720px;margin:0 auto;padding:16px}
+.bcards{display:grid;gap:10px;margin-top:8px}
+.bcard{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;text-align:left;width:100%}
+button.bcard:hover{border-color:var(--brand)}
+.bcard .bt{flex:1;min-width:160px}
+.bcard .bt b{font-size:16px}
+.bcard .bt small{display:block;color:var(--muted);margin-top:2px}
+.bcard .no{font-size:13px;color:var(--muted);width:28px}
+.adminbox{background:#fff;border:1px solid var(--line);border-radius:12px;padding:6px 16px 16px;margin-bottom:8px}
+
+/* 담벼락 */
+.wall{columns:260px;column-gap:14px;padding:16px;max-width:1400px;margin:0 auto}
+.card{break-inside:avoid;-webkit-column-break-inside:avoid;display:inline-block;width:100%;margin:0 0 14px;border-radius:12px;padding:14px 14px 10px;box-shadow:0 1px 3px rgba(0,0,0,.08),0 4px 12px rgba(0,0,0,.04)}
+.card .txt{white-space:pre-wrap;word-break:break-word;font-size:15px;line-height:1.65}
+.card .meta{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px;color:#5d584f;flex-wrap:wrap}
+.card .who{font-weight:700;color:#3a3732}
+.card .acts{margin-left:auto;display:flex;gap:4px}
+.card .acts button{border:0;background:rgba(0,0,0,.07);border-radius:6px;padding:3px 8px;font-size:12px}
+.card .acts button:hover{background:rgba(0,0,0,.14)}
+.card.is-hidden{opacity:.5;outline:2px dashed #9a948a}
+.tag-hidden{font-size:11px;background:#5d584f;color:#fff;border-radius:4px;padding:1px 6px}
+.empty{text-align:center;color:var(--muted);padding:60px 20px;line-height:1.7}
+
+.fab{position:fixed;right:20px;bottom:56px;z-index:30;border:0;border-radius:999px;background:var(--brand);color:#fff;padding:14px 20px;font-weight:700;font-size:15px;box-shadow:0 6px 18px rgba(47,93,80,.35)}
+
+/* 글쓰기 창 */
+.modal{position:fixed;inset:0;z-index:50;background:rgba(30,28,25,.45);display:flex;align-items:flex-end;justify-content:center}
+@media(min-width:600px){.modal{align-items:center}}
+.sheet{background:#fff;width:100%;max-width:520px;border-radius:16px 16px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom))}
+@media(min-width:600px){.sheet{border-radius:16px}}
+.sheet h3{margin:0 0 10px;font-size:17px}
+.sheet textarea{width:100%;min-height:160px;resize:vertical;border:1px solid var(--line);border-radius:10px;padding:12px;font-size:16px;line-height:1.6}
+.swatches{display:flex;gap:8px;margin:12px 0 4px}
+.sw{width:30px;height:30px;border-radius:50%;border:2px solid rgba(0,0,0,.12)}
+.sw.on{border:3px solid var(--ink)}
+.sheet .note{font-size:13px;color:var(--violet);background:#e9e4f7;border-radius:8px;padding:8px 10px;margin:0 0 10px;line-height:1.5}
+.sheet .foot{display:flex;align-items:center;gap:8px;margin-top:14px}
+.sheet .count{font-size:12px;color:var(--muted);margin-right:auto}
+
+.toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);z-index:60;background:#2b2a27;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;max-width:90vw;text-align:center}
+
+footer.copy{position:fixed;left:0;right:0;bottom:0;z-index:40;text-align:center;font-size:12px;color:var(--muted);padding:9px 8px calc(9px + env(safe-area-inset-bottom));background:rgba(243,239,230,.97);border-top:1px solid var(--line)}
+footer.copy a{color:var(--muted);margin-left:10px}
+</style>
+</head>
+<body>
+
+<!-- 설정 안내 -->
+<section id="setupScreen" class="screen hidden">
+  <div class="center"><div class="panel">
+    <h1>설정이 필요해요</h1>
+    <p class="sub">index.html 안의 <b>firebaseConfig</b> 값을 Firebase 콘솔에서 복사한 값으로 바꿔 주세요.</p>
+  </div></div>
+</section>
+
+<!-- 입장 -->
+<section id="joinScreen" class="screen hidden">
+  <div class="center"><div class="panel">
+    <h1>학습게시판</h1>
+    <p class="sub">이름과 참여 코드를 입력하고 들어오세요.</p>
+    <form id="joinForm" autocomplete="off">
+      <label class="f" for="joinName">이름</label>
+      <input id="joinName" class="inp" maxlength="20" placeholder="예: 홍길동">
+      <label class="f" for="joinCode">참여 코드</label>
+      <input id="joinCode" class="inp" maxlength="20" placeholder="예: MBA26" autocapitalize="characters">
+      <button id="joinBtn" class="btn block" type="submit">입장하기</button>
+      <div id="joinMsg" class="msg"></div>
+    </form>
+    <div id="recent" class="recent hidden">
+      <div class="lbl">참여했던 모임</div>
+      <div id="recentChips" class="chips"></div>
+    </div>
+  </div></div>
+</section>
+
+<!-- 관리자: 모임 목록 -->
+<section id="adminScreen" class="screen hidden">
+  <div class="center"><div class="panel wide">
+    <h1>관리자</h1>
+    <div id="adminLogin">
+      <p class="sub">관리자 계정(Google)으로 로그인해 주세요.<br>카카오톡 안에서 열었다면 Chrome·Safari에서 다시 열어 주세요.</p>
+      <button id="googleBtn" class="btn">Google로 로그인</button>
+      <div id="adminLoginMsg" class="msg"></div>
+    </div>
+    <div id="adminBody" class="hidden">
+      <p class="sub"><span id="adminEmail"></span> · <a href="#" id="adminLogout">로그아웃</a></p>
+      <h3>새 모임 만들기</h3>
+      <form id="createGroupForm" class="row" autocomplete="off">
+        <div><label class="f" for="newGCode">참여 코드 (영문·숫자 2~20자)</label><input id="newGCode" class="inp" maxlength="20" placeholder="MBA26"></div>
+        <div style="flex:2"><label class="f" for="newGTitle">모임 이름</label><input id="newGTitle" class="inp" maxlength="60" placeholder="2026-1 리더십과 코칭"></div>
+        <button class="btn" type="submit">만들기</button>
+      </form>
+      <div id="createGroupMsg" class="msg"></div>
+      <h3>모임 목록</h3>
+      <ul id="groupList" class="blist"></ul>
+    </div>
+    <p style="margin-top:20px"><a href="./">← 참여자 입장 화면</a></p>
+  </div></div>
+</section>
+
+<!-- 모임: 게시판 목록 -->
+<section id="groupScreen" class="screen hidden">
+  <header class="top">
+    <div class="top-row">
+      <h2 id="gTitle"></h2>
+      <span id="gMe" class="me"></span>
+      <button id="gBack" class="btn ghost sm">나가기</button>
+    </div>
+  </header>
+  <div class="wrap">
+    <div id="gAdmin" class="adminbox hidden">
+      <h3>새 게시판 만들기</h3>
+      <form id="createBoardForm" class="row" autocomplete="off">
+        <div style="flex:3"><label class="f" for="newBTitle">게시판 제목</label><input id="newBTitle" class="inp" maxlength="60" placeholder="1주차 — 나에게 리더십이란?"></div>
+        <label class="chk"><input type="checkbox" id="newBAnon"> 익명 담벼락 켜기</label>
+        <button class="btn" type="submit">만들기</button>
+      </form>
+      <div id="createBoardMsg" class="msg"></div>
+      <button id="copyGroupLink" class="btn ghost sm">참여 링크 복사</button>
+    </div>
+    <h3>게시판</h3>
+    <div id="boardCards" class="bcards"></div>
+  </div>
+</section>
+
+<!-- 게시판 -->
+<section id="boardScreen" class="screen hidden">
+  <header class="top">
+    <div class="top-row">
+      <h2><span id="bCrumb" class="crumb"></span><span id="bTitle"></span></h2>
+      <span id="bMe" class="me"></span>
+      <button id="bBack" class="btn ghost sm">← 목록</button>
+    </div>
+    <div class="tabs">
+      <button class="tab on" data-tab="posts">담벼락<span class="cnt" id="cntPosts"></span></button>
+      <button class="tab" data-tab="anon" id="anonTab">익명 담벼락<span class="cnt" id="cntAnon"></span></button>
+      <div id="bAdmin" class="admintools hidden">
+        <button id="bLockBtn" class="btn ghost sm"></button>
+        <button id="bAnonBtn" class="btn ghost sm"></button>
+      </div>
+    </div>
+  </header>
+  <div id="banner" class="banner hidden"></div>
+  <div id="wall" class="wall"></div>
+  <div id="empty" class="empty hidden"></div>
+  <button id="fab" class="fab">＋ 글쓰기</button>
+</section>
+
+<!-- 글쓰기 창 -->
+<div id="composer" class="modal hidden">
+  <div class="sheet">
+    <h3 id="cTitle">글쓰기</h3>
+    <p id="cNote" class="note hidden">익명 담벼락에는 이름이 저장되지 않아요. 진행자도 누가 썼는지 알 수 없고, 올린 뒤에는 고치거나 지울 수 없어요.</p>
+    <textarea id="cText" maxlength="1000" placeholder="생각을 적어 주세요"></textarea>
+    <div class="swatches" id="swatches"></div>
+    <div class="foot">
+      <span class="count" id="cCount">0 / 1000</span>
+      <button id="cCancel" class="btn ghost">취소</button>
+      <button id="cSave" class="btn">올리기</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<footer class="copy">© Hannjoo Lee, KSC/PCC · hannjoo@gmail.com<a href="?admin=1">관리자</a></footer>
+
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import { getAuth, onAuthStateChanged, signInAnonymously, signInWithPopup, GoogleAuthProvider, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, collection, query, where, onSnapshot, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+
+/* ===== 1. Firebase 설정: 콘솔의 값으로 바꿔 주세요 ===== */
+const firebaseConfig = {
+  apiKey: "AIzaSyCtmDRUeQ0qHCmvXAkGNrkAIa72nSNHziw",
+  authDomain: "board-60a85.firebaseapp.com",
+  projectId: "board-60a85",
+  storageBucket: "board-60a85.firebasestorage.app",
+  messagingSenderId: "50207372756",
+  appId: "1:50207372756:web:28a907ac3b0f998ef0d241"
+};
+
+/* ===== 2. 관리자 설정 ===== */
+const ADMIN_EMAIL = 'hannjoo@gmail.com';   // firestore.rules 의 이메일과 같아야 해요
+const ADMIN_NAME  = '진행자';               // 관리자가 담벼락에 글을 쓸 때 표시되는 이름
+
+const $ = s => document.querySelector(s);
+const COLORS = ['yellow','pink','blue','green','purple','white'];
+const CODE_RE = /^[A-Z0-9_-]{2,20}$/;
+const store = {
+  get(k){ try{ return localStorage.getItem(k) || ''; }catch(e){ return ''; } },
+  set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+};
+function show(id){
+  document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
+  $(id).classList.remove('hidden');
+  window.scrollTo(0,0);
+}
+let toastTimer;
+function toast(t){
+  const el = $('#toast'); el.textContent = t; el.classList.remove('hidden');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+}
+function errToast(err){ console.error(err); toast('처리하지 못했어요. 권한이나 연결을 확인해 주세요.'); }
+const normCode = v => (v || '').trim().toUpperCase().replace(/\s+/g,'');
+const ms = ts => (ts && ts.toMillis) ? ts.toMillis() : Date.now();
+function fmtTime(ts){
+  const d = new Date(ms(ts)), now = new Date();
+  const hm = d.toLocaleTimeString('ko-KR', { hour:'2-digit', minute:'2-digit' });
+  return d.toDateString() === now.toDateString() ? hm : `${d.getMonth()+1}/${d.getDate()} ${hm}`;
+}
+const fmtDate = ts => { const d = new Date(ms(ts)); return `${d.getFullYear()}.${d.getMonth()+1}.${d.getDate()}`; };
+async function copy(text){
+  try { await navigator.clipboard.writeText(text); toast('링크를 복사했어요.'); }
+  catch (e) { prompt('아래 링크를 복사하세요', text); }
+}
+const baseUrl = () => location.origin + location.pathname;
+
+if (firebaseConfig.apiKey.startsWith('여기에')) {
+  show('#setupScreen');
+  throw new Error('firebaseConfig 미설정');
+}
+
+const app  = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db   = getFirestore(app);
+
+const state = {
+  user:null, isAdmin:false, name:'', adminView:false,
+  gCode:'', group:null, boards:[],
+  bId:'', board:null, tab:'posts', posts:[], anon:[],
+  gUnsub:[], bUnsub:[], groupsUnsub:null,
+  editing:null, color:'yellow'
+};
+const params = new URLSearchParams(location.search);
+let pendingBoard = params.get('b') || '';
+
+let resolveAuth; const authReady = new Promise(r => resolveAuth = r);
+onAuthStateChanged(auth, u => {
+  state.user = u;
+  state.isAdmin = !!(u && u.email === ADMIN_EMAIL);
+  resolveAuth();
+  if (!$('#adminScreen').classList.contains('hidden')) renderAdmin();
+});
+async function ensureUser(){
+  await authReady;
+  if (!state.user) { const c = await signInAnonymously(auth); state.user = c.user; }
+  return state.user;
+}
+const stopG = () => { state.gUnsub.forEach(f => f()); state.gUnsub = []; };
+const stopB = () => { state.bUnsub.forEach(f => f()); state.bUnsub = []; };
+
+/* ---------- 참여했던 모임 (이 기기에 기억) ---------- */
+function recentList(){ try { return JSON.parse(store.get('lb_groups') || '[]'); } catch(e){ return []; } }
+function rememberGroup(code, title){
+  const list = recentList().filter(g => g.code !== code);
+  list.unshift({ code, title });
+  store.set('lb_groups', JSON.stringify(list.slice(0, 20)));
+}
+function renderRecent(){
+  const list = recentList();
+  $('#recent').classList.toggle('hidden', !list.length);
+  $('#recentChips').replaceChildren(...list.map(g => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'chip';
+    b.textContent = g.title || g.code;
+    const s = document.createElement('small'); s.textContent = g.code; b.append(s);
+    b.addEventListener('click', () => {
+      $('#joinCode').value = g.code;
+      if ($('#joinName').value.trim()) $('#joinForm').requestSubmit(); else $('#joinName').focus();
+    });
+    return b;
+  }));
+}
+
+/* ---------- 입장 ---------- */
+$('#joinForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = $('#joinName').value.trim();
+  const code = normCode($('#joinCode').value);
+  const msg = $('#joinMsg'); msg.textContent = '';
+  if (!name) { msg.textContent = '이름을 입력해 주세요.'; return; }
+  if (!CODE_RE.test(code)) { msg.textContent = '참여 코드를 확인해 주세요. (영문·숫자 2~20자)'; return; }
+  const btn = $('#joinBtn'); btn.disabled = true;
+  try {
+    await ensureUser();
+    const snap = await getDoc(doc(db,'groups',code));
+    if (!snap.exists()) { msg.textContent = '이 참여 코드의 모임이 없어요. 코드를 다시 확인해 주세요.'; return; }
+    state.name = name;
+    store.set('lb_name', name);
+    rememberGroup(code, snap.data().title || code);
+    openGroup(code, snap.data(), false);
+    if (pendingBoard) {
+      const id = pendingBoard; pendingBoard = '';
+      const bs = await getDoc(doc(db,'groups',code,'boards',id));
+      if (bs.exists()) openBoard(id, bs.data());
+    }
+  } catch (err) {
+    console.error(err);
+    msg.textContent = '접속 중 문제가 생겼어요. 잠시 후 다시 시도해 주세요.';
+  } finally { btn.disabled = false; }
+});
+
+/* ---------- 모임 화면 ---------- */
+function openGroup(code, data, adminView){
+  stopB(); stopG();
+  Object.assign(state, { gCode:code, group:data, adminView, boards:[] });
+  $('#gTitle').textContent = data.title || code;
+  $('#gMe').textContent = adminView ? `관리자 · ${code}` : `${state.name} · ${code}`;
+  $('#gBack').textContent = adminView ? '← 모임 목록' : '나가기';
+  $('#gAdmin').classList.toggle('hidden', !adminView);
+  history.replaceState(null, '', adminView ? '?admin=1' : `?g=${encodeURIComponent(code)}`);
+  $('#boardCards').replaceChildren();
+  show('#groupScreen');
+  state.gUnsub.push(onSnapshot(collection(db,'groups',code,'boards'), snap => {
+    state.boards = snap.docs.map(d => ({ id:d.id, ...d.data({ serverTimestamps:'estimate' }) }))
+                            .sort((a,b) => ms(a.createdAt) - ms(b.createdAt));   // 만든 순서대로
+    renderGroup();
+  }, err => { console.error(err); toast('게시판 목록을 불러오지 못했어요.'); }));
+}
+function backToGroup(){
+  stopB();
+  show('#groupScreen');
+  history.replaceState(null, '', state.adminView ? '?admin=1' : `?g=${encodeURIComponent(state.gCode)}`);
+}
+
+function renderGroup(){
+  const box = $('#boardCards');
+  if (!state.boards.length) {
+    const p = document.createElement('div'); p.className = 'empty';
+    p.textContent = state.adminView ? '아직 게시판이 없어요. 위에서 첫 게시판을 만들어 보세요.' : '아직 열린 게시판이 없어요.';
+    box.replaceChildren(p); return;
+  }
+  box.replaceChildren(...state.boards.map((b, i) => {
+    const el = document.createElement(state.adminView ? 'div' : 'button');
+    el.className = 'bcard';
+    const no = document.createElement('span'); no.className = 'no'; no.textContent = i + 1;
+    const t = document.createElement('div'); t.className = 'bt';
+    const title = document.createElement('b'); title.textContent = b.title;
+    if (b.locked) title.append(pill('잠김', 'lock'));
+    if (b.anonEnabled) title.append(pill('익명', 'anon'));
+    const small = document.createElement('small'); small.textContent = fmtDate(b.createdAt);
+    t.append(title, small);
+    el.append(no, t);
+    if (state.adminView) {
+      const mk = (label, cls, fn) => { const x = document.createElement('button'); x.className = 'btn sm ' + cls; x.textContent = label; x.addEventListener('click', fn); el.append(x); };
+      const ref = doc(db,'groups',state.gCode,'boards',b.id);
+      mk('열기', '', () => openBoard(b.id, b));
+      mk(b.locked ? '잠금 해제' : '잠그기', 'ghost', () => updateDoc(ref, { locked: !b.locked }).catch(errToast));
+      mk(b.anonEnabled ? '익명 끄기' : '익명 켜기', 'ghost', () => updateDoc(ref, { anonEnabled: !b.anonEnabled }).catch(errToast));
+      mk('링크', 'ghost', () => copy(`${baseUrl()}?g=${encodeURIComponent(state.gCode)}&b=${b.id}`));
+    } else {
+      el.type = 'button';
+      el.addEventListener('click', () => openBoard(b.id, b));
+    }
+    return el;
+  }));
+}
+function pill(text, cls){ const s = document.createElement('span'); s.className = 'pill ' + cls; s.textContent = text; return s; }
+
+$('#gBack').addEventListener('click', () => {
+  stopG();
+  if (state.adminView) { showAdmin(); return; }
+  history.replaceState(null, '', `?g=${encodeURIComponent(state.gCode)}`);
+  renderRecent();
+  show('#joinScreen');
+});
+$('#copyGroupLink').addEventListener('click', () => copy(`${baseUrl()}?g=${encodeURIComponent(state.gCode)}`));
+
+$('#createBoardForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const title = $('#newBTitle').value.trim();
+  const msg = $('#createBoardMsg'); msg.textContent = '';
+  if (!title) { msg.textContent = '게시판 제목을 입력해 주세요.'; return; }
+  try {
+    await addDoc(collection(db,'groups',state.gCode,'boards'), {
+      title, locked:false, anonEnabled: $('#newBAnon').checked, createdAt: serverTimestamp()
+    });
+    $('#newBTitle').value = ''; $('#newBAnon').checked = false;
+    toast(`‘${title}’ 게시판을 만들었어요.`);
+  } catch (err) { errToast(err); }
+});
+
+/* ---------- 게시판 화면 ---------- */
+const bPath = () => ['groups', state.gCode, 'boards', state.bId];
+
+function openBoard(id, data){
+  stopB();
+  Object.assign(state, { bId:id, board:data, posts:[], anon:[] });
+  $('#bCrumb').textContent = state.group ? (state.group.title || state.gCode) : '';
+  $('#bTitle').textContent = data.title || '';
+  $('#bMe').textContent = state.adminView ? '관리자 보기' : state.name;
+  $('#bAdmin').classList.toggle('hidden', !state.adminView);
+  history.replaceState(null, '', state.adminView ? '?admin=1' : `?g=${encodeURIComponent(state.gCode)}&b=${id}`);
+  state.tab = 'posts';
+  show('#boardScreen');
+  render();
+
+  state.bUnsub.push(onSnapshot(doc(db, ...bPath()), s => {
+    if (!s.exists()) return;
+    state.board = s.data();
+    $('#bTitle').textContent = state.board.title || '';
+    render();
+  }));
+  for (const kind of ['posts','anon']) {
+    const col = collection(db, ...bPath(), kind);
+    const q = state.adminView ? col : query(col, where('hidden','==',false));
+    state.bUnsub.push(onSnapshot(q, snap => {
+      state[kind] = snap.docs.map(d => ({ id:d.id, ...d.data({ serverTimestamps:'estimate' }) }));
+      render();
+    }, err => { console.error(err); toast('글을 불러오지 못했어요.'); }));
+  }
+}
+$('#bBack').addEventListener('click', backToGroup);
+
+document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => { state.tab = b.dataset.tab; render(); }));
+
+$('#bLockBtn').addEventListener('click', () => updateDoc(doc(db, ...bPath()), { locked: !state.board.locked }).catch(errToast));
+$('#bAnonBtn').addEventListener('click', () => updateDoc(doc(db, ...bPath()), { anonEnabled: !state.board.anonEnabled }).catch(errToast));
+
+function render(){
+  if ($('#boardScreen').classList.contains('hidden') || !state.board) return;
+  const locked = !!state.board.locked;
+  const anonOn = !!state.board.anonEnabled;
+
+  // 익명 탭: 꺼져 있으면 참여자에게는 보이지 않음
+  $('#anonTab').classList.toggle('hidden', !anonOn && !state.adminView);
+  if (state.tab === 'anon' && !anonOn && !state.adminView) state.tab = 'posts';
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === state.tab));
+
+  if (state.adminView) {
+    $('#bLockBtn').textContent = locked ? '🔒 잠금 해제' : '잠그기';
+    $('#bAnonBtn').textContent = anonOn ? '익명 끄기' : '익명 켜기';
+  }
+
+  const visible = arr => state.adminView ? arr : arr.filter(p => !p.hidden);
+  $('#cntPosts').textContent = visible(state.posts).length || '';
+  $('#cntAnon').textContent  = visible(state.anon).length || '';
+
+  const banner = $('#banner');
+  if (locked) {
+    banner.className = 'banner lock';
+    banner.textContent = state.adminView ? '잠긴 게시판이에요. 참여자는 읽기만 할 수 있어요.' : '이 게시판은 잠겨 있어요. 글을 읽을 수만 있어요.';
+  } else if (state.tab === 'anon') {
+    banner.className = 'banner anon';
+    banner.textContent = anonOn
+      ? '익명 담벼락이에요. 작성자 정보가 저장되지 않아 아무도(진행자 포함) 누가 썼는지 알 수 없어요.'
+      : '익명 담벼락이 꺼져 있어요. 참여자에게는 이 탭이 보이지 않아요.';
+  } else banner.className = 'banner hidden';
+
+  const canWrite = state.adminView || (!locked && (state.tab === 'posts' || anonOn));
+  $('#fab').classList.toggle('hidden', !canWrite);
+
+  const list = visible(state[state.tab]).slice().sort((a,b) => ms(b.createdAt) - ms(a.createdAt));
+  $('#wall').replaceChildren(...list.map(p => cardEl(p, state.tab)));
+  const empty = $('#empty');
+  empty.classList.toggle('hidden', list.length > 0);
+  empty.textContent = canWrite ? '아직 글이 없어요. 오른쪽 아래 ‘＋ 글쓰기’로 첫 글을 남겨 주세요.' : '아직 글이 없어요.';
+}
+
+function cardEl(p, kind){
+  const el = document.createElement('article');
+  el.className = 'card' + (p.hidden ? ' is-hidden' : '');
+  el.style.background = `var(--c-${COLORS.includes(p.color) ? p.color : 'yellow'})`;
+  const t = document.createElement('div'); t.className = 'txt'; t.textContent = p.text || ''; el.append(t);
+
+  const m = document.createElement('div'); m.className = 'meta';
+  const w = document.createElement('span'); w.className = 'who';
+  w.textContent = kind === 'anon' ? '익명' : (p.name || ''); m.append(w);
+  const tm = document.createElement('span'); tm.textContent = fmtTime(p.createdAt); m.append(tm);
+  if (p.hidden) { const h = document.createElement('span'); h.className = 'tag-hidden'; h.textContent = '숨김'; m.append(h); }
+
+  const acts = document.createElement('div'); acts.className = 'acts';
+  const add = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.addEventListener('click', fn); acts.append(b); };
+  const ref = doc(db, ...bPath(), kind, p.id);
+  if (state.adminView) {
+    add(p.hidden ? '보이기' : '숨기기', () => updateDoc(ref, { hidden: !p.hidden }).catch(errToast));
+    add('삭제', () => { if (confirm('이 글을 삭제할까요? 되돌릴 수 없어요.')) deleteDoc(ref).catch(errToast); });
+  } else if (kind === 'posts' && state.user && p.uid === state.user.uid && !state.board.locked) {
+    add('수정', () => openComposer(p));
+    add('삭제', () => { if (confirm('내 글을 삭제할까요?')) deleteDoc(ref).catch(errToast); });
+  }
+  if (acts.children.length) m.append(acts);
+  el.append(m);
+  return el;
+}
+
+/* ---------- 글쓰기 ---------- */
+const sw = $('#swatches');
+COLORS.forEach(c => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'sw'; b.dataset.c = c; b.style.background = `var(--c-${c})`;
+  b.setAttribute('aria-label', c);
+  b.addEventListener('click', () => setColor(c));
+  sw.append(b);
+});
+function setColor(c){ state.color = c; sw.querySelectorAll('.sw').forEach(b => b.classList.toggle('on', b.dataset.c === c)); }
+
+$('#fab').addEventListener('click', () => openComposer(null));
+function openComposer(post){
+  state.editing = post;
+  $('#cTitle').textContent = post ? '글 수정' : (state.tab === 'anon' ? '익명으로 글쓰기' : '글쓰기');
+  $('#cNote').classList.toggle('hidden', !(state.tab === 'anon' && !post));
+  $('#cText').value = post ? post.text : '';
+  setColor(post ? post.color : (store.get('lb_color') || 'yellow'));
+  updateCount();
+  $('#composer').classList.remove('hidden');
+  setTimeout(() => $('#cText').focus(), 50);
+}
+function closeComposer(){ $('#composer').classList.add('hidden'); state.editing = null; }
+$('#cCancel').addEventListener('click', closeComposer);
+$('#composer').addEventListener('click', e => { if (e.target.id === 'composer') closeComposer(); });
+$('#cText').addEventListener('input', updateCount);
+function updateCount(){ $('#cCount').textContent = `${$('#cText').value.length} / 1000`; }
+
+$('#cSave').addEventListener('click', async () => {
+  const text = $('#cText').value.trim();
+  if (!text) { toast('내용을 입력해 주세요.'); return; }
+  const btn = $('#cSave'); btn.disabled = true;
+  try {
+    const user = await ensureUser();
+    if (state.editing) {
+      await updateDoc(doc(db, ...bPath(), 'posts', state.editing.id), { text, color: state.color });
+    } else if (state.tab === 'anon') {
+      await addDoc(collection(db, ...bPath(), 'anon'), { text, color: state.color, createdAt: serverTimestamp(), hidden:false });
+    } else {
+      await addDoc(collection(db, ...bPath(), 'posts'), {
+        text, color: state.color, name: state.adminView ? ADMIN_NAME : state.name,
+        uid: user.uid, createdAt: serverTimestamp(), hidden:false
+      });
+    }
+    store.set('lb_color', state.color);
+    closeComposer();
+  } catch (err) {
+    console.error(err);
+    toast(state.board && state.board.locked ? '게시판이 잠겨 있어 올릴 수 없어요.' : '올리지 못했어요. 잠시 후 다시 시도해 주세요.');
+  } finally { btn.disabled = false; }
+});
+
+/* ---------- 관리자: 모임 목록 ---------- */
+async function showAdmin(){
+  stopB(); stopG();
+  history.replaceState(null, '', '?admin=1');
+  show('#adminScreen');
+  await authReady;
+  renderAdmin();
+}
+function renderAdmin(){
+  const isAdmin = state.isAdmin;
+  $('#adminLogin').classList.toggle('hidden', isAdmin);
+  $('#adminBody').classList.toggle('hidden', !isAdmin);
+  $('#adminLoginMsg').textContent = (state.user && state.user.email && !isAdmin) ? `${state.user.email} 은(는) 관리자 계정이 아니에요.` : '';
+  if (!isAdmin) { if (state.groupsUnsub) { state.groupsUnsub(); state.groupsUnsub = null; } return; }
+  $('#adminEmail').textContent = state.user.email;
+  if (state.groupsUnsub) return;
+  state.groupsUnsub = onSnapshot(collection(db,'groups'), snap => {
+    const rows = snap.docs.map(d => ({ code:d.id, ...d.data({ serverTimestamps:'estimate' }) }))
+                          .sort((a,b) => ms(b.createdAt) - ms(a.createdAt));
+    const ul = $('#groupList');
+    if (!rows.length) {
+      const li = document.createElement('li'); li.style.color = 'var(--muted)'; li.textContent = '아직 만든 모임이 없어요.';
+      ul.replaceChildren(li); return;
+    }
+    ul.replaceChildren(...rows.map(g => {
+      const li = document.createElement('li');
+      const t = document.createElement('div'); t.className = 'bt';
+      const b = document.createElement('b'); b.textContent = g.title || g.code;
+      const s = document.createElement('small'); s.textContent = `코드 ${g.code} · ${fmtDate(g.createdAt)}`;
+      t.append(b, s); li.append(t);
+      const mk = (label, cls, fn) => { const x = document.createElement('button'); x.className = 'btn sm ' + cls; x.textContent = label; x.addEventListener('click', fn); li.append(x); };
+      mk('열기', '', () => openGroup(g.code, g, true));
+      mk('참여 링크', 'ghost', () => copy(`${baseUrl()}?g=${encodeURIComponent(g.code)}`));
+      return li;
+    }));
+  }, err => { console.error(err); toast('모임 목록을 불러오지 못했어요.'); });
+}
+
+$('#googleBtn').addEventListener('click', async () => {
+  try { await signInWithPopup(auth, new GoogleAuthProvider()); }
+  catch (err) { console.error(err); $('#adminLoginMsg').textContent = '로그인하지 못했어요. (' + (err.code || '오류') + ')'; }
+});
+$('#adminLogout').addEventListener('click', async e => { e.preventDefault(); await signOut(auth); });
+
+$('#createGroupForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const code = normCode($('#newGCode').value), title = $('#newGTitle').value.trim();
+  const msg = $('#createGroupMsg'); msg.textContent = '';
+  if (!CODE_RE.test(code)) { msg.textContent = '참여 코드는 영문·숫자·-·_ 2~20자로 정해 주세요.'; return; }
+  if (!title) { msg.textContent = '모임 이름을 입력해 주세요.'; return; }
+  try {
+    const ref = doc(db,'groups',code);
+    if ((await getDoc(ref)).exists()) { msg.textContent = '이미 있는 참여 코드예요. 다른 코드를 써 주세요.'; return; }
+    await setDoc(ref, { title, createdAt: serverTimestamp() });
+    $('#newGCode').value = ''; $('#newGTitle').value = '';
+    toast(`‘${title}’ 모임을 만들었어요.`);
+  } catch (err) { errToast(err); }
+});
+
+/* ---------- 시작 ---------- */
+if (params.has('admin')) {
+  showAdmin();
+} else {
+  $('#joinName').value = store.get('lb_name');
+  $('#joinCode').value = normCode(params.get('g')) || (recentList()[0] || {}).code || '';
+  renderRecent();
+  show('#joinScreen');
+  ($('#joinName').value ? $('#joinCode') : $('#joinName')).focus();
+}
+</script>
+</body>
+</html>
