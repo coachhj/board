@@ -276,12 +276,12 @@ footer.copy a{color:var(--muted);margin-left:10px}
     <p id="cHint" class="hint">줄 맨 앞에 <b>-</b> 를 쓰면 목록(•)으로 보여요.</p>
     <div id="cPhotoRow" class="photo-row">
       <button id="cPhotoBtn" type="button" class="btn ghost sm">📷 사진 넣기</button>
-      <input id="cFile" type="file" accept="image/*" class="hidden">
+      <input id="cFile" type="file" accept="image/*,.heic,.heif" class="hidden">
       <span id="cPrev" class="prev hidden"><img alt="첨부할 사진"><button type="button" id="cPrevDel" aria-label="사진 빼기">✕</button></span>
       <button id="cPdfBtn" type="button" class="btn ghost sm">📄 PDF 넣기</button>
       <input id="cPdf" type="file" accept="application/pdf,.pdf" class="hidden">
       <span id="cPdfChip" class="prev hidden" style="font-size:13px;background:#f1efea;border-radius:8px;padding:6px 30px 6px 10px"><span id="cPdfName"></span><button type="button" id="cPdfDel" aria-label="PDF 빼기">✕</button></span>
-      <span id="cPhotoMsg" class="hint" style="flex-basis:100%"></span>
+      <span id="cPhotoMsg" class="hint" style="flex-basis:100%;font-size:13px;color:var(--brand);font-weight:500"></span>
     </div>
     <div id="swatches" class="swatches"></div>
     <label id="cAnonWrap" class="chk hidden" style="margin-top:12px"><input type="checkbox" id="cAnon"> 익명 칼럼 (이 칼럼의 글은 작성자 정보가 저장되지 않음)</label>
@@ -297,7 +297,7 @@ footer.copy a{color:var(--muted);margin-left:10px}
 <div id="lightbox" class="lightbox hidden"><img alt="크게 보기"></div>
 <div id="toast" class="toast hidden"></div>
 
-<footer class="copy">© Hannjoo Lee, KSC/PCC · hannjoo@gmail.com<a href="?admin=1">관리자</a><span style="margin-left:10px;opacity:.6">v6</span></footer>
+<footer class="copy">© Hannjoo Lee, KSC/PCC · hannjoo@gmail.com<a href="?admin=1">관리자</a><span style="margin-left:10px;opacity:.6">v7</span></footer>
 
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
@@ -451,19 +451,56 @@ const imgObserver = new IntersectionObserver(entries => {
   });
 }, { rootMargin:'400px' });
 
-async function compressImage(file){
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
-    const r = Math.min(1, PHOTO_MAX_PX / Math.max(img.naturalWidth, img.naturalHeight));
-    const w = Math.round(img.naturalWidth * r), h = Math.round(img.naturalHeight * r);
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0,0,w,h); ctx.drawImage(img, 0, 0, w, h);
-    let q = 0.7, data = c.toDataURL('image/jpeg', q);
-    while (data.length > 200000 && q > 0.35) { q -= 0.1; data = c.toDataURL('image/jpeg', q); }
-    if (data.length > 880000) throw new Error('too large');
-    return data;
-  } finally { URL.revokeObjectURL(url); }
+// HEIC(아이폰·갤럭시 고효율 사진) → JPG 변환 도구: 필요할 때만 불러옴
+const HEIC_LIB = 'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js';
+const isHeic = f => /\.(heic|heif)$/i.test(f.name || '') || /image\/hei[cf]/i.test(f.type || '');
+let heicLib = null;
+function loadHeicLib(){
+  if (window.heic2any) return Promise.resolve(window.heic2any);
+  if (!heicLib) heicLib = new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = HEIC_LIB;
+    const t = setTimeout(() => { heicLib = null; rej(new Error('변환 도구 응답 없음')); }, 20000);
+    s.onload = () => { clearTimeout(t); window.heic2any ? res(window.heic2any) : rej(new Error('변환 도구 오류')); };
+    s.onerror = () => { clearTimeout(t); heicLib = null; rej(new Error('변환 도구를 불러오지 못함')); };
+    document.head.append(s);
+  });
+  return heicLib;
+}
+async function heicToJpeg(file){
+  const conv = await loadHeicLib();
+  const out = await conv({ blob:file, toType:'image/jpeg', quality:0.85 });
+  return Array.isArray(out) ? out[0] : out;
+}
+// 사진 열기 (응답이 없으면 시간 초과로 끝냄)
+function openImage(blob, timeout){
+  const url = URL.createObjectURL(blob);
+  return new Promise((res, rej) => {
+    const i = new Image();
+    const t = setTimeout(() => rej(new Error('사진 열기 시간 초과')), timeout);
+    i.onload = () => { clearTimeout(t); res(i); };
+    i.onerror = () => { clearTimeout(t); rej(new Error('사진을 열 수 없음')); };
+    i.src = url;
+  }).finally(() => URL.revokeObjectURL(url));
+}
+async function compressImage(file, onStatus){
+  let src = file, img;
+  if (isHeic(file)) { onStatus && onStatus('HEIC 사진을 JPG로 바꾸는 중… (처음엔 몇 초 걸려요)'); src = await heicToJpeg(file); }
+  try { img = await openImage(src, 10000); }
+  catch (e) {
+    if (src !== file) throw e;               // 이미 변환한 사진도 못 열면 포기
+    onStatus && onStatus('사진 형식을 바꾸는 중… (처음엔 몇 초 걸려요)');
+    src = await heicToJpeg(file);            // 확장자 없이 온 HEIC 대비
+    img = await openImage(src, 20000);
+  }
+  onStatus && onStatus('사진 줄이는 중…');
+  const r = Math.min(1, PHOTO_MAX_PX / Math.max(img.naturalWidth, img.naturalHeight));
+  const w = Math.round(img.naturalWidth * r), h = Math.round(img.naturalHeight * r);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0,0,w,h); ctx.drawImage(img, 0, 0, w, h);
+  let q = 0.7, data = c.toDataURL('image/jpeg', q);
+  while (data.length > 200000 && q > 0.35) { q -= 0.1; data = c.toDataURL('image/jpeg', q); }
+  if (data.length > 880000) throw new Error('too large');
+  return data;
 }
 function openLightbox(src){ const lb = $('#lightbox'); lb.querySelector('img').src = src; lb.classList.remove('hidden'); }
 $('#lightbox').addEventListener('click', () => $('#lightbox').classList.add('hidden'));
@@ -1029,16 +1066,18 @@ $('#cPhotoBtn').addEventListener('click', () => $('#cFile').click());
 $('#cFile').addEventListener('change', async () => {
   const f = $('#cFile').files[0]; const c = state.compose;
   if (!f || !c) return;
-  msgLine('사진 줄이는 중…');
+  const save = $('#cSave'); save.disabled = true; $('#cPhotoBtn').disabled = true;
+  msgLine('사진 준비 중…');
   try {
-    const data = await compressImage(f);
+    const data = await compressImage(f, t => { if (state.compose === c) msgLine(t); });
     if (state.compose !== c) return;
     c.newImage = data; c.removeImage = false;
     setPreview(data); msgLine('');
   } catch (err) {
     console.error(err);
-    msgLine('이 사진은 넣을 수 없어요. 다른 사진을 골라 주세요.');
-  } finally { $('#cFile').value = ''; }
+    const m = '이 사진은 넣을 수 없어요. JPG·PNG 사진을 고르거나, 카메라 설정에서 ‘고효율 사진’을 꺼 주세요.' + errCode(err);
+    msgLine(m); toast(m, 6000);
+  } finally { $('#cFile').value = ''; save.disabled = false; $('#cPhotoBtn').disabled = false; }
 });
 $('#cPrevDel').addEventListener('click', () => { const c = state.compose; if (!c) return; c.newImage = null; c.removeImage = true; setPreview(null); });
 
