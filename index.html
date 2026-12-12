@@ -96,6 +96,22 @@ details.arch summary{cursor:pointer;color:var(--muted);font-size:14px;padding:6p
 .ptop .dots{color:#555;margin:-2px -6px 0 0}
 .pimg{display:block;width:100%;border-radius:10px;margin:2px 0 8px;cursor:zoom-in;background:rgba(0,0,0,.05)}
 .pimg.loading{min-height:140px}
+.pcard[draggable="true"]{cursor:grab}
+.pcard.dragging{opacity:.35}
+.dropline{height:4px;border-radius:4px;background:var(--phead);margin:-8px 0;box-shadow:0 0 0 2px rgba(255,255,255,.7)}
+.pbody a{color:#1f5fa8;word-break:break-all}
+.pfile{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:1px solid rgba(0,0,0,.12);background:rgba(255,255,255,.7);border-radius:10px;padding:9px 11px;margin:4px 0 6px;font-size:14px}
+.pfile:hover{background:#fff}
+.pfile .fn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.pfile .fs{font-size:12px;color:#6b665c;white-space:nowrap}
+.usage{background:#faf8f3;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:8px}
+.usage .bar{height:10px;border-radius:999px;background:#e8e3d8;overflow:hidden;margin:8px 0 4px}
+.usage .bar i{display:block;height:100%;background:var(--brand)}
+.usage.warn .bar i{background:var(--danger)}
+.usage .ut{display:flex;align-items:center;gap:8px;font-size:14px;flex-wrap:wrap}
+.usage .ut b{flex:1}
+.usage small{color:var(--muted);font-size:12px}
+.blist .us{display:block;color:var(--muted);font-size:12px;margin-top:1px}
 .pbody{font-size:15px;line-height:1.6;color:#33322e;word-break:break-word}
 .pbody p{margin:0}
 .pbody ul{margin:2px 0;padding-left:22px}
@@ -207,6 +223,12 @@ footer.copy a{color:var(--muted);margin-left:10px}
         </div>
       </form>
       <div id="createMsg" class="msg"></div>
+      <h3>저장 공간</h3>
+      <div id="usageBox" class="usage">
+        <div class="ut"><b id="usageText">계산 전</b><button id="usageBtn" type="button" class="btn ghost sm">전체 다시 계산</button></div>
+        <div class="bar"><i id="usageBar" style="width:0%"></i></div>
+        <small>무료 한도 1GiB 기준 추정치예요. 80%를 넘으면 지난 게시판을 내려받아 보관한 뒤 삭제해 주세요.</small>
+      </div>
       <h3>게시판 목록</h3>
       <ul id="boardList" class="blist"></ul>
       <details class="arch" id="archBox">
@@ -252,7 +274,10 @@ footer.copy a{color:var(--muted);margin-left:10px}
       <button id="cPhotoBtn" type="button" class="btn ghost sm">📷 사진 넣기</button>
       <input id="cFile" type="file" accept="image/*" class="hidden">
       <span id="cPrev" class="prev hidden"><img alt="첨부할 사진"><button type="button" id="cPrevDel" aria-label="사진 빼기">✕</button></span>
-      <span id="cPhotoMsg" class="hint"></span>
+      <button id="cPdfBtn" type="button" class="btn ghost sm">📄 PDF 넣기</button>
+      <input id="cPdf" type="file" accept="application/pdf,.pdf" class="hidden">
+      <span id="cPdfChip" class="prev hidden" style="font-size:13px;background:#f1efea;border-radius:8px;padding:6px 30px 6px 10px"><span id="cPdfName"></span><button type="button" id="cPdfDel" aria-label="PDF 빼기">✕</button></span>
+      <span id="cPhotoMsg" class="hint" style="flex-basis:100%"></span>
     </div>
     <div id="swatches" class="swatches"></div>
     <label id="cAnonWrap" class="chk hidden" style="margin-top:12px"><input type="checkbox" id="cAnon"> 익명 칼럼 (이 칼럼의 글은 작성자 정보가 저장되지 않음)</label>
