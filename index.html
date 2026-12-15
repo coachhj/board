@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>학습게시판</title>
+<title>HJ 게시판</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -102,6 +102,25 @@ details.arch summary{cursor:pointer;color:var(--muted);font-size:14px;padding:6p
 .col.col-dragging{opacity:.4}
 .col.drop-left{box-shadow:-6px 0 0 -2px var(--phead)}
 .col.drop-right{box-shadow:6px 0 0 -2px var(--phead)}
+.fab{position:fixed;right:20px;bottom:52px;z-index:30;border:0;border-radius:999px;background:var(--phead);color:#fff;padding:13px 20px;font-weight:700;font-size:15px;box-shadow:0 6px 18px rgba(0,0,0,.22)}
+.canvasWrap{position:relative;overflow:auto;height:calc(100vh - 170px);min-height:320px;margin-top:8px;border-top:1px solid rgba(0,0,0,.06);overscroll-behavior:contain}
+.sizer{position:relative}
+.canvas{position:absolute;left:0;top:0;width:2400px;height:1600px;transform-origin:0 0;background-image:radial-gradient(rgba(0,0,0,.1) 1.2px,transparent 1.2px);background-size:26px 26px}
+.sticky{position:absolute;width:180px;height:180px;padding:14px 14px 24px;border-radius:2px;display:flex;flex-direction:column;transform:rotate(var(--rot,0deg));
+  box-shadow:0 1px 2px rgba(0,0,0,.12),0 6px 14px rgba(0,0,0,.1);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:transform .12s,box-shadow .12s}
+.sticky .nt{flex:1;overflow:hidden;white-space:pre-wrap;word-break:break-word;line-height:1.28;color:#2a2722}
+.sticky .nb{position:absolute;left:12px;right:30px;bottom:6px;font:500 11px 'Noto Sans KR',sans-serif;color:rgba(0,0,0,.5);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sticky .dots{position:absolute;right:2px;bottom:0;color:rgba(0,0,0,.5);font-size:17px}
+.sticky.movable{cursor:grab}
+.sticky.pressing{transform:rotate(0deg) scale(1.04)}
+.sticky.dragging{transform:rotate(0deg) scale(1.06);box-shadow:0 14px 30px rgba(0,0,0,.25);cursor:grabbing;transition:none}
+.sticky.is-hidden{opacity:.45;outline:2px dashed #888}
+.fontpick{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:12px}
+.fp{border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 12px;font-size:17px}
+.fp.on{border:2px solid var(--ink)}
+#nText{display:block;margin:4px auto 0;width:220px;height:220px;resize:none;border:0;padding:16px;border-radius:2px;line-height:1.28;box-shadow:0 2px 8px rgba(0,0,0,.15);transform:rotate(-1.5deg)}
+#nText:focus{outline:2px solid var(--brand)}
+#nSwatches{justify-content:center}
 .dropline{height:4px;border-radius:4px;background:var(--phead);margin:-8px 0;box-shadow:0 0 0 2px rgba(255,255,255,.7)}
 .pbody a{color:#1f5fa8;word-break:break-all}
 .pfile{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:1px solid rgba(0,0,0,.12);background:rgba(255,255,255,.7);border-radius:10px;padding:9px 11px;margin:4px 0 6px;font-size:14px}
@@ -185,7 +204,7 @@ footer.copy a{color:var(--muted);margin-left:10px}
 <!-- 입장 -->
 <section id="joinScreen" class="screen hidden">
   <div class="center"><div class="panel">
-    <h1>학습게시판</h1>
+    <h1>HJ 게시판</h1>
     <p class="sub">이름과 게시판 코드를 입력하고 들어오세요.</p>
     <form id="joinForm" autocomplete="off">
       <label class="f" for="joinName">이름</label>
@@ -220,9 +239,15 @@ footer.copy a{color:var(--muted);margin-left:10px}
           <div style="flex:2"><label class="f" for="newTitle">게시판 제목</label><input id="newTitle" class="inp" maxlength="60" placeholder="2026 코핵2및실습"></div>
         </div>
         <div class="opts">
+          <b style="font-size:14px">형식</b>
+          <label class="chk"><input type="radio" name="newType" value="columns" checked> 칼럼형</label>
+          <label class="chk"><input type="radio" name="newType" value="free"> 자유 배치형 (포스트잇)</label>
+        </div>
+        <div class="opts">
           <div class="themes" id="newThemes"></div>
-          <label class="chk"><input type="checkbox" id="newCols" checked> 참여자도 칼럼 추가</label>
-          <label class="chk"><input type="checkbox" id="newCmts" checked> 댓글 허용</label>
+          <label class="chk" id="newColsWrap"><input type="checkbox" id="newCols" checked> 참여자도 칼럼 추가</label>
+          <label class="chk" id="newCmtsWrap"><input type="checkbox" id="newCmts" checked> 댓글 허용</label>
+          <label class="chk hidden" id="newAnonWrap"><input type="checkbox" id="newAnon"> 익명 허용</label>
           <button class="btn" type="submit" style="margin-left:auto">만들고 열기</button>
         </div>
       </form>
@@ -254,9 +279,12 @@ footer.copy a{color:var(--muted);margin-left:10px}
         <button id="bLockBtn" class="tbtn"></button>
         <button id="bColsBtn" class="tbtn"></button>
         <button id="bCmtBtn" class="tbtn"></button>
+        <button id="bMoveBtn" class="tbtn hidden"></button>
+        <button id="bAnonBtn" class="tbtn hidden"></button>
         <button id="bThemeBtn" class="tbtn dots" style="font-size:13px">배경색 ▾</button>
         <button id="bLinkBtn" class="tbtn">링크 복사</button>
       </span>
+      <button id="bZoomBtn" class="tbtn hidden">🔍 전체 보기</button>
       <button id="bDownBtn" class="tbtn">⬇ 내려받기</button>
     </div>
     <div id="bMeta" class="bmeta"></div>
@@ -264,7 +292,25 @@ footer.copy a{color:var(--muted);margin-left:10px}
     <div id="bNotice" class="bnotice hidden"></div>
   </div>
   <div id="shelf" class="shelf"></div>
+  <div id="canvasWrap" class="canvasWrap hidden"><div id="sizer" class="sizer"><div id="canvas" class="canvas"></div></div></div>
+  <button id="noteFab" class="fab hidden">＋ 포스트잇</button>
 </section>
+
+<!-- 포스트잇 쓰기 창 -->
+<div id="noteComposer" class="modal hidden">
+  <div class="sheet">
+    <h3 id="nHead">포스트잇 붙이기</h3>
+    <textarea id="nText" maxlength="100" placeholder="짧게 적어 주세요 (100자)"></textarea>
+    <div id="nFonts" class="fontpick"></div>
+    <div id="nSwatches" class="swatches"></div>
+    <label id="nAnonWrap" class="chk hidden" style="margin-top:12px"><input type="checkbox" id="nAnon"> 익명으로 붙이기 (이름이 저장되지 않고, 붙인 뒤에는 고치거나 지울 수 없어요)</label>
+    <div class="foot">
+      <span class="count" id="nCount">0 / 100</span>
+      <button id="nCancel" class="btn ghost">취소</button>
+      <button id="nSave" class="btn">붙이기</button>
+    </div>
+  </div>
+</div>
 
 <!-- 입력 창 (글 / 댓글 / 칼럼 공용) -->
 <div id="composer" class="modal hidden">
@@ -297,7 +343,7 @@ footer.copy a{color:var(--muted);margin-left:10px}
 <div id="lightbox" class="lightbox hidden"><img alt="크게 보기"></div>
 <div id="toast" class="toast hidden"></div>
 
-<footer class="copy">© Hannjoo Lee, KSC/PCC · hannjoo@gmail.com<a href="?admin=1">관리자</a><span style="margin-left:10px;opacity:.6">v7</span></footer>
+<footer class="copy">© Hannjoo Lee, KSC/PCC · hannjoo@gmail.com<a href="?admin=1">관리자</a><span style="margin-left:10px;opacity:.6">v8</span></footer>
 
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
@@ -404,7 +450,7 @@ const state = {
   user:null, isAdmin:false, name:'', adminView:false,
   code:'', board:null, columns:[], posts:[], anon:[], comments:[], openCmts:new Set(),
   unsub:[], boardsUnsub:null, compose:null, newTheme:'beige', allBoards:[],
-  drag:null, colDrag:null, pendingRender:false
+  drag:null, colDrag:null, pendingRender:false, notes:[], anotes:[]
 };
 const params = new URLSearchParams(location.search);
 
@@ -601,6 +647,7 @@ $('#joinForm').addEventListener('submit', async e => {
 
 /* ---------- 게시판 ---------- */
 function openBoard(code, data, adminView){
+  if (data && data.type === 'free') return openFree(code, data, adminView);
   stopListen(); closeMenu();
   Object.assign(state, { code, board:data, adminView, columns:[], posts:[], anon:[], comments:[], openCmts:new Set(), drag:null });
   $('#bAdmin').classList.toggle('hidden', !adminView);
@@ -685,7 +732,7 @@ function scheduleUsage(){
 function flushUsage(){
   clearTimeout(usageTimer);
   if (!state.adminView || !state.board || !state.code) return;
-  const u = computeUsage([...state.posts, ...state.anon], state.comments);
+  const u = computeUsage([...state.posts, ...state.anon, ...(state.notes || []), ...(state.anotes || [])], state.comments);
   const o = state.board.usage || {};
   if (o.posts === u.posts && o.images === u.images && o.files === u.files && o.bytes === u.bytes) return;
   updateDoc(doc(db,'boards',state.code), { usage:u }).catch(err => console.warn(err));
@@ -694,7 +741,9 @@ function flushUsage(){
 /* ---------- 그리기 ---------- */
 function render(){
   if ($('#boardScreen').classList.contains('hidden') || !state.board) return;
+  if (isFree()) return renderFree();
   if (state.drag || state.colDrag) { state.pendingRender = true; return; }
+  setBoardMode(false);
   const b = state.board, locked = isLocked(), t = theme(b.theme);
   const scr = $('#boardScreen');
   scr.style.setProperty('--pbg', t.bg); scr.style.setProperty('--phead', t.head);
@@ -1156,6 +1205,341 @@ $('#cSave').addEventListener('click', async () => {
   } finally { btn.disabled = false; }
 });
 
+/* ================= 자유 배치형 (포스트잇) ================= */
+const CANVAS_W = 2400, CANVAS_H = 1600, NOTE = 180;
+const NOTE_MAX = 100;
+const FONTS = {
+  sans:     { name:'고딕',   css:"'Noto Sans KR',sans-serif", w:800, k:1 },
+  pen:      { name:'나눔펜', css:"'Nanum Pen Script',cursive", w:400, k:1.4 },
+  gamja:    { name:'감자꽃', css:"'Gamja Flower',cursive",     w:400, k:1.15 },
+  gaegu:    { name:'개구',   css:"'Gaegu',cursive",            w:700, k:1.2 },
+  myeongjo: { name:'명조',   css:"'Nanum Myeongjo',serif",     w:800, k:1 }
+};
+const FONT_LINK = 'https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&family=Gamja+Flower&family=Gaegu:wght@700&family=Nanum+Myeongjo:wght@800&display=swap';
+const fontOf = k => FONTS[k] || FONTS.sans;
+let fontsAdded = false;
+function ensureNoteFonts(){
+  if (fontsAdded) return; fontsAdded = true;
+  const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = FONT_LINK;
+  l.onload = () => { if (document.fonts) document.fonts.ready.then(() => { if (isFree()) renderFree(); }); };
+  document.head.append(l);
+}
+const isFree = () => !!(state.board && state.board.type === 'free');
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const canMoveNotes = () => !!state.board && (state.adminView || (!isLocked() && !state.board.moveLocked));
+const isMyNote = n => n.kind === 'notes' && state.user && n.uid === state.user.uid;
+const canEditNote = n => state.adminView ? isMyNote(n) : (isMyNote(n) && !isLocked());
+
+function openFree(code, data, adminView){
+  stopListen(); closeMenu(); ensureNoteFonts();
+  Object.assign(state, { code, board:data, adminView, notes:[], anotes:[], posts:[], anon:[], comments:[], columns:[], drag:null, colDrag:null });
+  nd = null;
+  $('#bAdmin').classList.toggle('hidden', !adminView);
+  $('#bBack').textContent = adminView ? '← 관리자 목록' : '나가기';
+  history.replaceState(null, '', adminView ? '?admin=1' : `?b=${encodeURIComponent(code)}`);
+  $('#canvas').replaceChildren();
+  show('#boardScreen');
+  renderFree();
+  const onErr = err => { console.error(err); toast('불러오지 못한 내용이 있어요.' + errCode(err)); };
+  state.unsub.push(onSnapshot(doc(db, ...bp()), s => {
+    if (!s.exists()) { if (!adminView) { toast('삭제된 게시판이에요.'); forgetBoard(code); leaveBoard(); } return; }
+    state.board = s.data(); renderFree();
+  }, onErr));
+  for (const kind of ['notes','anotes']) {
+    const col = collection(db, ...bp(), kind);
+    const q = adminView ? col : query(col, where('hidden','==',false));
+    state.unsub.push(onSnapshot(q, snap => {
+      state[kind] = snap.docs.map(d => ({ id:d.id, kind, ...d.data({ serverTimestamps:'estimate' }) }));
+      renderFree();
+    }, onErr));
+  }
+}
+
+let zoomFit = false;
+const curScale = () => zoomFit ? Math.min(1, ($('#canvasWrap').clientWidth - 8) / CANVAS_W) : 1;
+function applyScale(){
+  const s = curScale();
+  $('#canvas').style.transform = `scale(${s})`;
+  $('#sizer').style.width = (CANVAS_W * s) + 'px';
+  $('#sizer').style.height = (CANVAS_H * s) + 'px';
+  $('#bZoomBtn').textContent = zoomFit ? '🔍 원래 크기' : '🔍 전체 보기';
+}
+$('#bZoomBtn').addEventListener('click', () => { zoomFit = !zoomFit; applyScale(); });
+window.addEventListener('resize', () => { if (isFree() && zoomFit) applyScale(); });
+
+function setBoardMode(free){
+  $('#shelf').classList.toggle('hidden', free);
+  $('#canvasWrap').classList.toggle('hidden', !free);
+  $('#bZoomBtn').classList.toggle('hidden', !free);
+  ['#bColsBtn','#bCmtBtn'].forEach(s => $(s).classList.toggle('hidden', free));
+  ['#bMoveBtn','#bAnonBtn'].forEach(s => $(s).classList.toggle('hidden', !free));
+  if (!free) $('#noteFab').classList.add('hidden');
+}
+
+function renderFree(){
+  if ($('#boardScreen').classList.contains('hidden') || !state.board) return;
+  if (nd) { state.pendingRender = true; return; }
+  const b = state.board, locked = isLocked(), t = theme(b.theme);
+  setBoardMode(true);
+  const scr = $('#boardScreen');
+  scr.style.setProperty('--pbg', t.bg); scr.style.setProperty('--phead', t.head);
+
+  const all = [...(state.notes || []), ...(state.anotes || [])].filter(visibleP);
+  const people = new Set((state.notes || []).filter(visibleP).map(n => n.name));
+  $('#bMeta').textContent = `코드 ${state.code} · 포스트잇 ${all.length} · 참여 ${people.size}명 · ` + (state.adminView ? '관리자 보기' : state.name);
+  $('#bTitle').textContent = b.title || '';
+  const notice = $('#bNotice');
+  const msgs = [];
+  if (locked) msgs.push(state.adminView ? '🔒 잠긴 게시판이에요. 참여자는 읽기만 할 수 있어요.' : '🔒 이 게시판은 잠겨 있어요. 읽기만 할 수 있어요.');
+  else if (b.moveLocked) msgs.push(state.adminView ? '📌 배치가 잠겨 있어요. 참여자는 포스트잇을 옮길 수 없어요.' : '📌 지금은 포스트잇을 옮길 수 없어요.');
+  notice.classList.toggle('hidden', !msgs.length); notice.textContent = msgs.join(' ');
+  if (state.adminView) {
+    const tg = (el, on, a, z) => { el.textContent = on ? a : z; el.classList.toggle('on', on); };
+    tg($('#bLockBtn'), locked, '🔒 잠김', '잠그기');
+    tg($('#bMoveBtn'), !!b.moveLocked, '📌 배치 잠김', '배치 잠그기');
+    tg($('#bAnonBtn'), !!b.anonAllowed, '익명 허용 켬', '익명 허용 끔');
+    scheduleUsage();
+  }
+  $('#noteFab').classList.toggle('hidden', !canWrite());
+  $('#canvas').classList.toggle('can-add', canWrite());
+
+  const sorted = all.slice().sort((a, b2) => (a.z || 0) - (b2.z || 0));
+  const els = sorted.map((n, i) => noteEl(n, i + 1));
+  $('#canvas').replaceChildren(...els);
+  applyScale();
+  els.forEach(fitNote);
+}
+
+function noteEl(n, zi){
+  const f = fontOf(n.font);
+  const el = mk('div', 'sticky' + (n.hidden ? ' is-hidden' : '') + (canMoveNotes() ? ' movable' : ''));
+  el.dataset.nid = n.id;
+  el.style.left = clamp(n.x || 0, 0, CANVAS_W - NOTE) + 'px';
+  el.style.top  = clamp(n.y || 0, 0, CANVAS_H - NOTE) + 'px';
+  el.style.zIndex = zi;
+  el.style.background = COLORS[n.color] || COLORS.yellow;
+  el.style.setProperty('--rot', (typeof n.rot === 'number' ? n.rot : 0) + 'deg');
+  const tx = mk('div', 'nt', n.text || '');
+  tx.style.fontFamily = f.css; tx.style.fontWeight = f.w; tx.dataset.k = f.k;
+  el.append(tx);
+  el.append(mk('div', 'nb', (n.kind === 'anotes' ? '익명' : (n.name || '')) + ' · ' + rel(n.createdAt)));
+  const items = [];
+  if (state.adminView) {
+    if (isMyNote(n)) items.push(['수정', () => openNoteComposer({ editing:n })]);
+    items.push([n.hidden ? '다시 보이기' : '숨기기', () => updateDoc(doc(db, ...bp(), n.kind, n.id), { hidden: !n.hidden }).catch(errToast)]);
+    items.push(['삭제', () => { if (confirm('이 포스트잇을 삭제할까요?')) deleteDoc(doc(db, ...bp(), n.kind, n.id)).catch(errToast); }, true]);
+  } else if (canEditNote(n)) {
+    items.push(['수정', () => openNoteComposer({ editing:n })]);
+    items.push(['삭제', () => { if (confirm('내 포스트잇을 삭제할까요?')) deleteDoc(doc(db, ...bp(), 'notes', n.id)).catch(errToast); }, true]);
+  }
+  if (items.length) {
+    const d = mk('button', 'dots', '⋮'); d.setAttribute('aria-label', '포스트잇 메뉴');
+    d.addEventListener('click', e => { e.stopPropagation(); openMenu(d, items); });
+    d.addEventListener('pointerdown', e => e.stopPropagation());
+    el.append(d);
+  }
+  if (canMoveNotes()) attachNoteDrag(el, n);
+  return el;
+}
+
+// 정사각형 안에 글이 다 들어가도록 글씨 크기 자동 조절
+function fitNote(el){
+  const tx = el.querySelector('.nt'); if (!tx) return;
+  const k = parseFloat(tx.dataset.k) || 1;
+  let size = Math.round(24 * k);
+  const min = Math.max(10, Math.round(10 * k));
+  tx.style.fontSize = size + 'px';
+  while (tx.scrollHeight > tx.clientHeight + 1 && size > min) { size -= 1; tx.style.fontSize = size + 'px'; }
+}
+
+/* ---- 끌어 옮기기: 마우스는 바로, 손가락은 길게 눌러서 ---- */
+let nd = null;
+function startPress(el, n, cx, cy, touch){
+  nd = { el, n, sx:cx, sy:cy, ox:n.x || 0, oy:n.y || 0, moved:false, touch, s:curScale() };
+}
+function dragMove(cx, cy){
+  if (!nd) return;
+  const dx = (cx - nd.sx) / nd.s, dy = (cy - nd.sy) / nd.s;
+  if (!nd.moved) {
+    if (!nd.touch && Math.hypot(cx - nd.sx, cy - nd.sy) < 4) return;
+    nd.moved = true; nd.el.classList.add('dragging'); nd.el.style.zIndex = 100000; closeMenu();
+  }
+  nd.x = clamp(Math.round(nd.ox + dx), 0, CANVAS_W - NOTE);
+  nd.y = clamp(Math.round(nd.oy + dy), 0, CANVAS_H - NOTE);
+  nd.el.style.left = nd.x + 'px'; nd.el.style.top = nd.y + 'px';
+  // 가장자리에 가까우면 판을 따라 움직임
+  const w = $('#canvasWrap'), r = w.getBoundingClientRect(), E = 40, step = 18;
+  if (cx < r.left + E) w.scrollLeft -= step; else if (cx > r.right - E) w.scrollLeft += step;
+  if (cy < r.top + E) w.scrollTop -= step; else if (cy > r.bottom - E) w.scrollTop += step;
+}
+async function dragEnd(){
+  if (!nd) return;
+  const d = nd; nd = null;
+  d.el.classList.remove('dragging', 'pressing');
+  if (d.moved && (d.x !== d.ox || d.y !== d.oy)) {
+    d.n.x = d.x; d.n.y = d.y; d.n.z = Date.now();
+    try { await updateDoc(doc(db, ...bp(), d.n.kind, d.n.id), { x:d.x, y:d.y, z:d.n.z }); }
+    catch (err) { errToast(err); }
+  }
+  if (state.pendingRender) { state.pendingRender = false; renderFree(); }
+}
+function attachNoteDrag(el, n){
+  el.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'touch' || e.button !== 0 || e.target.closest('.dots')) return;
+    e.preventDefault();
+    startPress(el, n, e.clientX, e.clientY, false);
+    const move = ev => dragMove(ev.clientX, ev.clientY);
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); dragEnd(); };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+  });
+  let timer = null, sx = 0, sy = 0;
+  el.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1 || e.target.closest('.dots')) return;
+    const t = e.touches[0]; sx = t.clientX; sy = t.clientY;
+    timer = setTimeout(() => {
+      timer = null; startPress(el, n, sx, sy, true); el.classList.add('pressing');
+      if (navigator.vibrate) try { navigator.vibrate(15); } catch (_) {}
+    }, 380);
+  }, { passive:true });
+  el.addEventListener('touchmove', e => {
+    const t = e.touches[0];
+    if (nd && nd.el === el) { e.preventDefault(); dragMove(t.clientX, t.clientY); return; }
+    if (timer && Math.hypot(t.clientX - sx, t.clientY - sy) > 8) { clearTimeout(timer); timer = null; }
+  }, { passive:false });
+  const tend = () => { if (timer) { clearTimeout(timer); timer = null; } if (nd && nd.el === el) dragEnd(); };
+  el.addEventListener('touchend', tend); el.addEventListener('touchcancel', tend);
+  el.addEventListener('contextmenu', e => e.preventDefault());
+}
+
+/* ---- 새 포스트잇 자리 ---- */
+function visibleCenter(){
+  const w = $('#canvasWrap'), s = curScale();
+  const cx = (w.scrollLeft + w.clientWidth / 2) / s, cy = (w.scrollTop + w.clientHeight / 2) / s;
+  const j = () => Math.round(Math.random() * 60 - 30);
+  return { x:clamp(Math.round(cx - NOTE / 2) + j(), 0, CANVAS_W - NOTE), y:clamp(Math.round(cy - NOTE / 2) + j(), 0, CANVAS_H - NOTE) };
+}
+$('#noteFab').addEventListener('click', () => openNoteComposer({ at:visibleCenter() }));
+$('#canvas').addEventListener('dblclick', e => {
+  if (!canWrite() || e.target.closest('.sticky')) return;
+  const r = $('#canvas').getBoundingClientRect(), s = curScale();
+  const x = clamp(Math.round((e.clientX - r.left) / s - NOTE / 2), 0, CANVAS_W - NOTE);
+  const y = clamp(Math.round((e.clientY - r.top) / s - NOTE / 2), 0, CANVAS_H - NOTE);
+  openNoteComposer({ at:{ x, y } });
+});
+
+/* ---- 포스트잇 쓰기 창 ---- */
+const nFonts = $('#nFonts'), nSw = $('#nSwatches');
+Object.entries(FONTS).forEach(([k, f]) => {
+  const b = mk('button', 'fp', f.name); b.type = 'button'; b.dataset.k = k;
+  b.style.fontFamily = f.css; b.style.fontWeight = f.w;
+  b.addEventListener('click', () => setNoteFont(k));
+  nFonts.append(b);
+});
+Object.entries(COLORS).forEach(([k, v]) => {
+  const b = mk('button', 'sw'); b.type = 'button'; b.dataset.c = k; b.style.background = v; b.setAttribute('aria-label', k);
+  b.addEventListener('click', () => setNoteColor(k));
+  nSw.append(b);
+});
+let nc = null;
+function setNoteFont(k){
+  if (nc) nc.font = k; const f = fontOf(k), ta = $('#nText');
+  ta.style.fontFamily = f.css; ta.style.fontWeight = f.w; ta.style.fontSize = Math.round(22 * f.k) + 'px';
+  nFonts.querySelectorAll('.fp').forEach(b => b.classList.toggle('on', b.dataset.k === k));
+}
+function setNoteColor(k){
+  if (nc) nc.color = k; $('#nText').style.background = COLORS[k];
+  nSw.querySelectorAll('.sw').forEach(b => b.classList.toggle('on', b.dataset.c === k));
+}
+function openNoteComposer(c){
+  ensureNoteFonts();
+  nc = c; const ed = c.editing;
+  $('#nHead').textContent = ed ? '포스트잇 고치기' : '포스트잇 붙이기';
+  $('#nText').value = ed ? (ed.text || '') : '';
+  $('#nSave').textContent = ed ? '저장' : '붙이기';
+  setNoteFont(ed ? (ed.font || 'sans') : (FONTS[store.get('lb_font')] ? store.get('lb_font') : 'sans'));
+  setNoteColor(ed ? (ed.color || 'yellow') : (COLORS[store.get('lb_ncolor')] ? store.get('lb_ncolor') : 'yellow'));
+  const anonOk = !ed && !!state.board.anonAllowed;
+  $('#nAnonWrap').classList.toggle('hidden', !anonOk); $('#nAnon').checked = false;
+  $('#nCount').textContent = `${$('#nText').value.length} / ${NOTE_MAX}`;
+  $('#noteComposer').classList.remove('hidden');
+  setTimeout(() => $('#nText').focus(), 50);
+}
+function closeNoteComposer(){ $('#noteComposer').classList.add('hidden'); nc = null; }
+$('#nCancel').addEventListener('click', () => { if (!$('#nSave').disabled) closeNoteComposer(); });
+$('#noteComposer').addEventListener('click', e => { if (e.target.id === 'noteComposer' && !$('#nSave').disabled) closeNoteComposer(); });
+$('#nText').addEventListener('input', () => { $('#nCount').textContent = `${$('#nText').value.length} / ${NOTE_MAX}`; });
+$('#nSave').addEventListener('click', async () => {
+  const c = nc; if (!c) return;
+  const text = $('#nText').value.trim().slice(0, NOTE_MAX);
+  if (!text) { toast('내용을 적어 주세요.'); return; }
+  const btn = $('#nSave'); btn.disabled = true;
+  try {
+    const user = await ensureUser();
+    const color = COLORS[c.color] ? c.color : 'yellow', font = FONTS[c.font] ? c.font : 'sans';
+    if (c.editing) {
+      await updateDoc(doc(db, ...bp(), c.editing.kind, c.editing.id), { text, color, font });
+    } else {
+      const base = { text, color, font, x:c.at.x, y:c.at.y, z:Date.now(),
+                     rot:Math.round((Math.random() * 6 - 3) * 10) / 10, createdAt:serverTimestamp(), hidden:false };
+      if ($('#nAnon').checked && state.board.anonAllowed) await addDoc(collection(db, ...bp(), 'anotes'), base);
+      else await addDoc(collection(db, ...bp(), 'notes'), { ...base, name:myName(), uid:user.uid });
+    }
+    store.set('lb_font', font); store.set('lb_ncolor', color);
+    btn.disabled = false; closeNoteComposer();
+  } catch (err) {
+    console.error(err);
+    toast(isLocked() ? '게시판이 잠겨 있어 붙일 수 없어요.' : '붙이지 못했어요.' + errCode(err), 6000);
+  } finally { btn.disabled = false; }
+});
+
+/* ---- 내려받기 (카드 목록형) ---- */
+async function exportFree(code, board, asAdmin){
+  toast('파일을 만드는 중…', 15000);
+  try {
+    const base = ['boards', code];
+    const qv = c => asAdmin ? collection(db, ...base, c) : query(collection(db, ...base, c), where('hidden','==',false));
+    const [ns, as] = await Promise.all([getDocs(qv('notes')), getDocs(qv('anotes'))]);
+    const notes = [...ns.docs.map(d => ({ kind:'notes', ...d.data() })), ...as.docs.map(d => ({ kind:'anotes', ...d.data() }))]
+                  .sort((a, b) => ms(a.createdAt) - ms(b.createdAt));
+    const t = theme(board.theme), now = new Date();
+    const cards = notes.map(n => {
+      const f = fontOf(n.font);
+      return `<div class="n" style="background:${COLORS[n.color] || COLORS.yellow}">`
+        + (n.hidden ? '<div class="hid">[숨김]</div>' : '')
+        + `<div class="t" style="font-family:${f.css.replace(/"/g,'')};font-weight:${f.w};font-size:${Math.round(19 * f.k)}px">${esc(n.text).replace(/\n/g,'<br>')}</div>`
+        + `<div class="by"><b>${esc(n.kind === 'anotes' ? '익명' : n.name)}</b> · ${fmtFull(n.createdAt)}</div></div>`;
+    }).join('');
+    const html = `<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(board.title)} (${esc(code)})</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;800&family=Nanum+Pen+Script&family=Gamja+Flower&family=Gaegu:wght@700&family=Nanum+Myeongjo:wght@800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:'Noto Sans KR','Malgun Gothic',system-ui,sans-serif;background:${t.bg};color:#2b2a27}
+header{padding:24px 28px 8px}header h1{margin:0;font-size:26px}header p{margin:4px 0 0;color:#6b665c;font-size:14px}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px;padding:16px 28px 40px}
+.n{min-height:180px;padding:14px;box-shadow:0 2px 6px rgba(0,0,0,.12);display:flex;flex-direction:column;break-inside:avoid}
+.t{flex:1;line-height:1.3;white-space:normal;word-break:break-word}
+.by{font-size:11px;color:#6b665c;margin-top:8px}.hid{font-size:11px;color:#a33}
+footer{text-align:center;color:#888;font-size:12px;padding:0 0 24px}
+@media print{body{background:#fff}}
+</style></head><body>
+<header><h1>${esc(board.title)}</h1><p>게시판 코드 ${esc(code)} · 내려받은 날짜 ${fmtFull({ toMillis:() => now.getTime() })} · 포스트잇 ${notes.length}개 (붙인 순서)</p></header>
+<main>${cards || '<p>포스트잇이 없어요.</p>'}</main>
+<footer>© Hannjoo Lee, KSC/PCC · hannjoo@gmail.com</footer></body></html>`;
+    const ymd = `${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}`;
+    const safe = (board.title || code).replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0,40) || code;
+    saveBlob(new Blob([html], { type:'text/html;charset=utf-8' }), `${safe}_${code}_${ymd}.html`);
+    toast('내려받았어요.');
+    if (asAdmin) updateDoc(doc(db,'boards',code), { usage:computeUsage(notes, []) }).catch(() => {});
+  } catch (err) { errToast(err); }
+}
+$('#bMoveBtn').addEventListener('click', () => setBoard({ moveLocked: !state.board.moveLocked }));
+$('#bAnonBtn').addEventListener('click', () => setBoard({ anonAllowed: !state.board.anonAllowed }));
+
+document.querySelectorAll('input[name="newType"]').forEach(r => r.addEventListener('change', () => {
+  const f = (document.querySelector('input[name="newType"]:checked') || {}).value === 'free';
+  $('#newColsWrap').classList.toggle('hidden', f); $('#newCmtsWrap').classList.toggle('hidden', f); $('#newAnonWrap').classList.toggle('hidden', !f);
+}));
+
 /* ---------- 내려받기 (사진이 들어간 html 한 파일) ---------- */
 const esc = s => String(s ?? '').replace(/[&<>"]/g, ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[ch]));
 const linkHtml = s => esc(s).replace(URL_RE, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
@@ -1169,6 +1553,7 @@ function bodyHtml(text){
   return out + (inList ? '</ul>' : '');
 }
 async function exportBoard(code, board, asAdmin){
+  if (board.type === 'free') return exportFree(code, board, asAdmin);
   toast('파일을 만드는 중…', 15000);
   try {
     const base = ['boards', code];
@@ -1279,8 +1664,8 @@ $('#usageBtn').addEventListener('click', async () => {
   try {
     for (const b of state.allBoards) {
       const base = ['boards', b.code];
-      const [ps, as, cm] = await Promise.all(['posts','anon','comments'].map(c => getDocs(collection(db, ...base, c))));
-      const u = computeUsage([...ps.docs, ...as.docs].map(d => d.data()), cm.docs.map(d => d.data()));
+      const [ps, as, cm, ns, an] = await Promise.all(['posts','anon','comments','notes','anotes'].map(c => getDocs(collection(db, ...base, c))));
+      const u = computeUsage([...ps.docs, ...as.docs, ...ns.docs, ...an.docs].map(d => d.data()), cm.docs.map(d => d.data()));
       await updateDoc(doc(db, ...base), { usage:u });
     }
     toast('사용량을 다시 계산했어요.');
@@ -1291,10 +1676,11 @@ function boardRow(b){
   const li = mk('li');
   const dot = mk('span', 'dot'); dot.style.background = theme(b.theme).bg;
   const t = mk('div', 'bt'), title = mk('b', '', b.title || b.code);
+  if (b.type === 'free') title.append(mk('span', 'pill', '포스트잇'));
   if (b.locked) title.append(mk('span', 'pill lock', '잠김'));
   const u = b.usage;
   t.append(title, mk('small', '', `코드 ${b.code} · ${fmtDate(b.createdAt)}`),
-    mk('span', 'us', u ? `글 ${u.posts} · 사진 ${u.images} · PDF ${u.files}(${fmtBytes(u.fileBytes)}/50MB) · 약 ${fmtBytes(u.bytes)}` : '사용량 미계산 (열어 보거나 ‘전체 다시 계산’)'));
+    mk('span', 'us', u && b.type === 'free' ? `포스트잇 ${u.posts} · 약 ${fmtBytes(u.bytes)}` : u ? `글 ${u.posts} · 사진 ${u.images} · PDF ${u.files}(${fmtBytes(u.fileBytes)}/50MB) · 약 ${fmtBytes(u.bytes)}` : '사용량 미계산 (열어 보거나 ‘전체 다시 계산’)'));
   li.append(dot, t);
   const add = (label, cls, fn) => { const x = mk('button', 'btn sm ' + cls, label); x.addEventListener('click', fn); li.append(x); };
   add('열기', '', () => openBoard(b.code, b, true));
@@ -1310,7 +1696,7 @@ async function deleteBoard(b){
   if (normCode(typed) !== b.code) { toast('코드가 달라서 삭제하지 않았어요.'); return; }
   toast('삭제하는 중…', 30000);
   try {
-    for (const sub of ['comments','images','chunks','posts','anon','columns']) {
+    for (const sub of ['comments','images','chunks','posts','anon','columns','notes','anotes']) {
       const snap = await getDocs(collection(db,'boards',b.code,sub));
       let batch = writeBatch(db), n = 0;
       for (const d of snap.docs) {
@@ -1339,16 +1725,19 @@ $('#createForm').addEventListener('submit', async e => {
   try {
     const ref = doc(db,'boards',code);
     if ((await getDoc(ref)).exists()) { msg.textContent = '이미 있는 코드예요. 다른 코드를 써 주세요.'; return; }
-    const data = { title, locked:false, archived:false, allowColumns:$('#newCols').checked, comments:$('#newCmts').checked, theme:state.newTheme, createdAt:serverTimestamp() };
+    const free = (document.querySelector('input[name="newType"]:checked') || {}).value === 'free';
+    const data = free
+      ? { title, type:'free', locked:false, archived:false, moveLocked:false, anonAllowed:$('#newAnon').checked, comments:false, allowColumns:false, theme:state.newTheme, createdAt:serverTimestamp() }
+      : { title, type:'columns', locked:false, archived:false, allowColumns:$('#newCols').checked, comments:$('#newCmts').checked, theme:state.newTheme, createdAt:serverTimestamp() };
     await setDoc(ref, data);
-    await addDoc(collection(ref,'columns'), { title:'구분', anon:false, order:Date.now(), uid:state.user.uid, createdAt:serverTimestamp() });
+    if (!free) await addDoc(collection(ref,'columns'), { title:'구분', anon:false, order:Date.now(), uid:state.user.uid, createdAt:serverTimestamp() });
     $('#newCode').value = ''; $('#newTitle').value = '';
     openBoard(code, data, true);
   } catch (err) { errToast(err); }
 });
 
 /* ---------- 시작 ---------- */
-setInterval(() => { if (!$('#boardScreen').classList.contains('hidden') && $('#composer').classList.contains('hidden')) render(); }, 60000);
+setInterval(() => { if (!$('#boardScreen').classList.contains('hidden') && $('#composer').classList.contains('hidden') && $('#noteComposer').classList.contains('hidden')) render(); }, 60000);
 
 if (params.has('admin')) {
   showAdmin();
