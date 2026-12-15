@@ -87,6 +87,7 @@ details.arch summary{cursor:pointer;color:var(--muted);font-size:14px;padding:6p
 .col{flex:0 0 320px;max-width:86vw;display:flex;flex-direction:column;gap:12px;scroll-snap-align:start}
 /* 넓은 화면: 첫 칼럼은 옆으로 넘겨도 왼쪽에 고정 */
 @media (min-width:700px){
+  .shelf{scroll-snap-type:none}   /* 넓은 화면: 자석 맞춤 끔 → 움직인 자리에 멈춤 */
   .col.first{position:sticky;left:0;z-index:6;background:var(--pbg);box-shadow:14px 0 14px -12px rgba(0,0,0,.28);padding-right:6px;margin-right:-6px;border-radius:0 0 10px 0}
   .col.first::before{content:'';position:absolute;top:-14px;bottom:0;left:-24px;width:24px;background:var(--pbg)}
 }
@@ -358,7 +359,7 @@ footer.copy a{color:var(--muted);margin-left:10px}
 <div id="lightbox" class="lightbox hidden"><img alt="크게 보기"></div>
 <div id="toast" class="toast hidden"></div>
 
-<footer class="copy">© Hannjoo Lee, KSC/PCC · hannjoo@gmail.com<a href="?admin=1">관리자</a><span style="margin-left:10px;opacity:.6">v12</span></footer>
+<footer class="copy">© Hannjoo Lee, KSC/PCC · hannjoo@gmail.com<a href="?admin=1">관리자</a><span style="margin-left:10px;opacity:.6">v13</span></footer>
 
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
