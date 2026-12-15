@@ -72,6 +72,15 @@ details.arch summary{cursor:pointer;color:var(--muted);font-size:14px;padding:6p
 .tbtn:hover{background:#fff}
 .tbtn.on{background:var(--phead);color:#fff;border-color:transparent}
 .bmeta{font-size:13px;color:var(--muted)}
+.titlerow{display:flex;align-items:flex-start;gap:14px}
+.titlerow .tt{flex:1;min-width:0}
+.qrsmall{flex:0 0 auto;border:1px solid rgba(0,0,0,.1);background:#fff;border-radius:10px;padding:5px;line-height:0;cursor:zoom-in;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.qrsmall img{width:64px;height:64px;image-rendering:pixelated}
+.qrbig{position:fixed;inset:0;z-index:90;background:rgba(20,22,28,.6);display:flex;align-items:center;justify-content:center;padding:16px;cursor:zoom-out}
+.qrcard{background:#fff;border-radius:18px;padding:22px 22px 16px;display:flex;flex-direction:column;align-items:center;gap:8px;max-width:94vw}
+.qrcard img{width:min(78vw,68vh,520px);height:auto;image-rendering:pixelated}
+.qrcard b{font-size:clamp(22px,4vw,40px);letter-spacing:2px}
+.qrcard small{color:var(--muted);font-size:13px;word-break:break-all;text-align:center}
 .bhead h1{margin:2px 0 2px;font-size:28px;font-weight:800;letter-spacing:-.5px;line-height:1.25}
 .bnotice{margin:10px 0 0;padding:8px 12px;border-radius:8px;background:#f3e1df;color:#7d2f28;font-size:13px;display:inline-block}
 
@@ -287,8 +296,10 @@ footer.copy a{color:var(--muted);margin-left:10px}
       <button id="bZoomBtn" class="tbtn hidden">🔍 전체 보기</button>
       <button id="bDownBtn" class="tbtn">⬇ 내려받기</button>
     </div>
-    <div id="bMeta" class="bmeta"></div>
-    <h1 id="bTitle"></h1>
+    <div class="titlerow">
+      <div class="tt"><div id="bMeta" class="bmeta"></div><h1 id="bTitle"></h1></div>
+      <button id="qrSmall" class="qrsmall hidden" type="button" title="눌러서 크게 보기" aria-label="접속 QR 크게 보기"><img alt="접속 QR"></button>
+    </div>
     <div id="bNotice" class="bnotice hidden"></div>
   </div>
   <div id="shelf" class="shelf"></div>
@@ -341,9 +352,10 @@ footer.copy a{color:var(--muted);margin-left:10px}
 
 <div id="menu" class="menu hidden"></div>
 <div id="lightbox" class="lightbox hidden"><img alt="크게 보기"></div>
+<div id="qrBig" class="qrbig hidden" title="눌러서 닫기"><div class="qrcard"><img alt="접속 QR"><b id="qrCode"></b><small id="qrUrl"></small></div></div>
 <div id="toast" class="toast hidden"></div>
 
-<footer class="copy">© Hannjoo Lee, KSC/PCC · hannjoo@gmail.com<a href="?admin=1">관리자</a><span style="margin-left:10px;opacity:.6">v8</span></footer>
+<footer class="copy">© Hannjoo Lee, KSC/PCC · hannjoo@gmail.com<a href="?admin=1">관리자</a><span style="margin-left:10px;opacity:.6">v9</span></footer>
 
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
@@ -645,6 +657,38 @@ $('#joinForm').addEventListener('submit', async e => {
   } finally { btn.disabled = false; }
 });
 
+/* ---------- 접속 QR ---------- */
+const QR_LIB = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js';
+let qrLib = null;
+function loadQrLib(){
+  if (window.qrcode) return Promise.resolve(window.qrcode);
+  if (!qrLib) qrLib = new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = QR_LIB;
+    s.onload = () => window.qrcode ? res(window.qrcode) : rej(new Error('QR 도구 오류'));
+    s.onerror = () => { qrLib = null; rej(new Error('QR 도구를 불러오지 못함')); };
+    document.head.append(s);
+  });
+  return qrLib;
+}
+let qrFor = '';
+async function showQr(code){
+  const btn = $('#qrSmall');
+  if (qrFor === code && btn.querySelector('img').src) { btn.classList.remove('hidden'); return; }
+  btn.classList.add('hidden'); qrFor = code;
+  try {
+    const make = await loadQrLib();
+    const url = boardLink(code);
+    const qr = make(0, 'M'); qr.addData(url); qr.make();
+    const src = qr.createDataURL(8, 2);
+    if (qrFor !== code) return;
+    btn.querySelector('img').src = src;
+    $('#qrBig img').src = src; $('#qrCode').textContent = `코드 ${code}`; $('#qrUrl').textContent = url;
+    btn.classList.remove('hidden');
+  } catch (err) { console.warn(err); qrFor = ''; }
+}
+$('#qrSmall').addEventListener('click', () => $('#qrBig').classList.remove('hidden'));
+$('#qrBig').addEventListener('click', () => $('#qrBig').classList.add('hidden'));
+
 /* ---------- 게시판 ---------- */
 function openBoard(code, data, adminView){
   if (data && data.type === 'free') return openFree(code, data, adminView);
@@ -656,6 +700,7 @@ function openBoard(code, data, adminView){
   $('#shelf').replaceChildren();
   show('#boardScreen');
   render();
+  showQr(code);
 
   const onErr = err => { console.error(err); toast('불러오지 못한 내용이 있어요.'); };
   state.unsub.push(onSnapshot(doc(db, ...bp()), s => {
@@ -1004,7 +1049,7 @@ function cardEl(p){
   }
 
   const by = mk('div', 'pby');
-  by.append(mk('b', '', p.kind === 'anon' ? '익명' : (p.name || '')), mk('span', '', '· ' + rel(p.createdAt)));
+  by.append(mk('b', '', p.kind === 'anon' ? '익명' : (p.name || '')));
   if (p.hidden) by.append(mk('span', 'tag-hidden', '숨김'));
   el.append(by);
 
@@ -1020,7 +1065,7 @@ function cardEl(p){
     }
     shown.forEach(c => {
       const row = mk('div', 'cmt'), b = mk('div', 'cb');
-      const n = mk('div', 'cn', c.name); n.append(mk('span', 'ct', rel(c.createdAt)));
+      const n = mk('div', 'cn', c.name);
       const cx = mk('div', 'cx'); appendLinked(cx, c.text || '');
       b.append(n, cx);
       row.append(avatar(c.name), b);
@@ -1209,11 +1254,11 @@ $('#cSave').addEventListener('click', async () => {
 const CANVAS_W = 2400, CANVAS_H = 1600, NOTE = 180;
 const NOTE_MAX = 100;
 const FONTS = {
-  sans:     { name:'고딕',   css:"'Noto Sans KR',sans-serif", w:800, k:1 },
   pen:      { name:'나눔펜', css:"'Nanum Pen Script',cursive", w:400, k:1.4 },
   gamja:    { name:'감자꽃', css:"'Gamja Flower',cursive",     w:400, k:1.15 },
   gaegu:    { name:'개구',   css:"'Gaegu',cursive",            w:700, k:1.2 },
-  myeongjo: { name:'명조',   css:"'Nanum Myeongjo',serif",     w:800, k:1 }
+  myeongjo: { name:'명조',   css:"'Nanum Myeongjo',serif",     w:800, k:1 },
+  sans:     { name:'고딕',   css:"'Noto Sans KR',sans-serif", w:500, k:1 }
 };
 const FONT_LINK = 'https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&family=Gamja+Flower&family=Gaegu:wght@700&family=Nanum+Myeongjo:wght@800&display=swap';
 const fontOf = k => FONTS[k] || FONTS.sans;
@@ -1240,6 +1285,7 @@ function openFree(code, data, adminView){
   $('#canvas').replaceChildren();
   show('#boardScreen');
   renderFree();
+  showQr(code);
   const onErr = err => { console.error(err); toast('불러오지 못한 내용이 있어요.' + errCode(err)); };
   state.unsub.push(onSnapshot(doc(db, ...bp()), s => {
     if (!s.exists()) { if (!adminView) { toast('삭제된 게시판이에요.'); forgetBoard(code); leaveBoard(); } return; }
@@ -1322,7 +1368,7 @@ function noteEl(n, zi){
   const tx = mk('div', 'nt', n.text || '');
   tx.style.fontFamily = f.css; tx.style.fontWeight = f.w; tx.dataset.k = f.k;
   el.append(tx);
-  el.append(mk('div', 'nb', (n.kind === 'anotes' ? '익명' : (n.name || '')) + ' · ' + rel(n.createdAt)));
+  el.append(mk('div', 'nb', n.kind === 'anotes' ? '익명' : (n.name || '')));
   const items = [];
   if (state.adminView) {
     if (isMyNote(n)) items.push(['수정', () => openNoteComposer({ editing:n })]);
@@ -1456,7 +1502,7 @@ function openNoteComposer(c){
   $('#nHead').textContent = ed ? '포스트잇 고치기' : '포스트잇 붙이기';
   $('#nText').value = ed ? (ed.text || '') : '';
   $('#nSave').textContent = ed ? '저장' : '붙이기';
-  setNoteFont(ed ? (ed.font || 'sans') : (FONTS[store.get('lb_font')] ? store.get('lb_font') : 'sans'));
+  setNoteFont(ed ? (ed.font || 'sans') : (FONTS[store.get('lb_font')] ? store.get('lb_font') : 'pen'));
   setNoteColor(ed ? (ed.color || 'yellow') : (COLORS[store.get('lb_ncolor')] ? store.get('lb_ncolor') : 'yellow'));
   const anonOk = !ed && !!state.board.anonAllowed;
   $('#nAnonWrap').classList.toggle('hidden', !anonOk); $('#nAnon').checked = false;
@@ -1475,7 +1521,7 @@ $('#nSave').addEventListener('click', async () => {
   const btn = $('#nSave'); btn.disabled = true;
   try {
     const user = await ensureUser();
-    const color = COLORS[c.color] ? c.color : 'yellow', font = FONTS[c.font] ? c.font : 'sans';
+    const color = COLORS[c.color] ? c.color : 'yellow', font = FONTS[c.font] ? c.font : 'pen';
     if (c.editing) {
       await updateDoc(doc(db, ...bp(), c.editing.kind, c.editing.id), { text, color, font });
     } else {
@@ -1507,7 +1553,7 @@ async function exportFree(code, board, asAdmin){
       return `<div class="n" style="background:${COLORS[n.color] || COLORS.yellow}">`
         + (n.hidden ? '<div class="hid">[숨김]</div>' : '')
         + `<div class="t" style="font-family:${f.css.replace(/"/g,'')};font-weight:${f.w};font-size:${Math.round(19 * f.k)}px">${esc(n.text).replace(/\n/g,'<br>')}</div>`
-        + `<div class="by"><b>${esc(n.kind === 'anotes' ? '익명' : n.name)}</b> · ${fmtFull(n.createdAt)}</div></div>`;
+        + `<div class="by"><b>${esc(n.kind === 'anotes' ? '익명' : n.name)}</b></div></div>`;
     }).join('');
     const html = `<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(board.title)} (${esc(code)})</title>
@@ -1522,7 +1568,7 @@ main{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:
 footer{text-align:center;color:#888;font-size:12px;padding:0 0 24px}
 @media print{body{background:#fff}}
 </style></head><body>
-<header><h1>${esc(board.title)}</h1><p>게시판 코드 ${esc(code)} · 내려받은 날짜 ${fmtFull({ toMillis:() => now.getTime() })} · 포스트잇 ${notes.length}개 (붙인 순서)</p></header>
+<header><h1>${esc(board.title)}</h1><p>게시판 코드 ${esc(code)} · 내려받은 날 ${fmtDate({ toMillis:() => now.getTime() })} · 포스트잇 ${notes.length}개 (붙인 순서)</p></header>
 <main>${cards || '<p>포스트잇이 없어요.</p>'}</main>
 <footer>© Hannjoo Lee, KSC/PCC · hannjoo@gmail.com</footer></body></html>`;
     const ymd = `${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}`;
@@ -1579,8 +1625,8 @@ async function exportBoard(code, board, asAdmin){
           + (p.imageId && imgs[p.imageId] ? `<img src="${imgs[p.imageId]}" alt="사진">` : '')
           + (p.text ? `<div class="body">${bodyHtml(p.text)}</div>` : '')
           + (p.fileId ? `<div class="file">📄 ${esc(p.fileName)} (${fmtBytes(p.fileBytes)}) <small>— 파일은 게시판에서 내려받으세요</small></div>` : '')
-          + `<div class="by"><b>${esc(p.kind === 'anon' ? '익명' : p.name)}</b> · ${fmtFull(p.createdAt)}</div>`
-          + (cc.length ? `<div class="cmts">${cc.map(x => `<div class="cm"><b>${esc(x.name)}</b> <span>${fmtFull(x.createdAt)}</span><div>${linkHtml(x.text).replace(/\n/g,'<br>')}</div></div>`).join('')}</div>` : '')
+          + `<div class="by"><b>${esc(p.kind === 'anon' ? '익명' : p.name)}</b></div>`
+          + (cc.length ? `<div class="cmts">${cc.map(x => `<div class="cm"><b>${esc(x.name)}</b><div>${linkHtml(x.text).replace(/\n/g,'<br>')}</div></div>`).join('')}</div>` : '')
           + `</div>`;
       }).join('');
       return `<section class="col"><h3 class="${c.anon ? 'anon' : ''}">${esc(c.title)}${c.anon ? ' <small>익명</small>' : ''}</h3>${cards || '<p class="none">글 없음</p>'}</section>`;
@@ -1602,7 +1648,7 @@ header{padding:24px 28px 8px}header h1{margin:0;font-size:26px}header p{margin:4
 .none{color:#999;font-size:13px}footer{text-align:center;color:#888;font-size:12px;padding:0 0 24px}
 @media print{body{background:#fff}.cols{display:block}.col{break-inside:avoid-page}}
 </style></head><body>
-<header><h1>${esc(board.title)}</h1><p>게시판 코드 ${esc(code)} · 내려받은 날짜 ${fmtFull({ toMillis:() => now.getTime() })} · 글 ${posts.length}개</p></header>
+<header><h1>${esc(board.title)}</h1><p>게시판 코드 ${esc(code)} · 내려받은 날 ${fmtDate({ toMillis:() => now.getTime() })} · 글 ${posts.length}개</p></header>
 <main class="cols">${colHtml}</main>
 <footer>© Hannjoo Lee, KSC/PCC · hannjoo@gmail.com</footer></body></html>`;
 
