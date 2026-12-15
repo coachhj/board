@@ -45,6 +45,7 @@ label.f{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px}
 .themes{display:flex;gap:8px;align-items:center}
 .th{width:30px;height:30px;border-radius:50%;border:2px solid rgba(0,0,0,.15)}
 .th.on{border:3px solid var(--ink)}
+.joinboard{font-size:20px;font-weight:800;line-height:1.35;padding:12px 14px;border-radius:10px;background:#f6f3ec;border:1px solid var(--line);margin-top:4px}
 .recent{margin-top:22px;padding-top:16px;border-top:1px solid var(--line)}
 .recent .lbl{font-size:13px;color:var(--muted);margin-bottom:8px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
@@ -74,13 +75,11 @@ details.arch summary{cursor:pointer;color:var(--muted);font-size:14px;padding:6p
 .bmeta{font-size:13px;color:var(--muted)}
 .titlerow{display:flex;align-items:flex-start;gap:14px}
 .titlerow .tt{flex:1;min-width:0}
-.qrsmall{flex:0 0 auto;border:1px solid rgba(0,0,0,.1);background:#fff;border-radius:10px;padding:5px;line-height:0;cursor:zoom-in;box-shadow:0 1px 4px rgba(0,0,0,.08)}
-.qrsmall img{width:64px;height:64px;image-rendering:pixelated}
-.qrbig{position:fixed;inset:0;z-index:90;background:rgba(20,22,28,.6);display:flex;align-items:center;justify-content:center;padding:16px;cursor:zoom-out}
-.qrcard{background:#fff;border-radius:18px;padding:22px 22px 16px;display:flex;flex-direction:column;align-items:center;gap:8px;max-width:94vw}
-.qrcard img{width:min(78vw,68vh,520px);height:auto;image-rendering:pixelated}
-.qrcard b{font-size:clamp(22px,4vw,40px);letter-spacing:2px}
-.qrcard small{color:var(--muted);font-size:13px;word-break:break-all;text-align:center}
+.qrspot{flex:0 0 76px;height:76px;position:relative;z-index:35}
+.qrsmall{position:absolute;right:0;top:0;border:1px solid rgba(0,0,0,.1);background:#fff;border-radius:10px;padding:5px;line-height:0;cursor:zoom-in;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.qrsmall img{width:64px;height:64px;image-rendering:pixelated;transition:width .18s,height .18s}
+.qrsmall.big{cursor:zoom-out;padding:10px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.qrsmall.big img{width:256px;height:256px}
 .bhead h1{margin:2px 0 2px;font-size:28px;font-weight:800;letter-spacing:-.5px;line-height:1.25}
 .bnotice{margin:10px 0 0;padding:8px 12px;border-radius:8px;background:#f3e1df;color:#7d2f28;font-size:13px;display:inline-block}
 
@@ -214,12 +213,12 @@ footer.copy a{color:var(--muted);margin-left:10px}
 <section id="joinScreen" class="screen hidden">
   <div class="center"><div class="panel">
     <h1>HJ 게시판</h1>
-    <p class="sub">이름과 게시판 코드를 입력하고 들어오세요.</p>
-    <form id="joinForm" autocomplete="off">
+    <p class="sub" id="joinSub">불러오는 중…</p>
+    <form id="joinForm" class="hidden" autocomplete="off">
+      <div id="joinBoard" class="joinboard"></div>
       <label class="f" for="joinName">이름</label>
       <input id="joinName" class="inp" maxlength="20" placeholder="예: 홍길동">
-      <label class="f" for="joinCode">게시판 코드</label>
-      <input id="joinCode" class="inp" maxlength="20" placeholder="예: MBA26" autocapitalize="characters">
+      <input id="joinCode" type="hidden">
       <button id="joinBtn" class="btn block" type="submit">입장하기</button>
       <div id="joinMsg" class="msg"></div>
     </form>
@@ -244,7 +243,7 @@ footer.copy a{color:var(--muted);margin-left:10px}
       <h3>새 게시판 만들기</h3>
       <form id="createForm" autocomplete="off">
         <div class="row">
-          <div><label class="f" for="newCode">게시판 코드 (영문·숫자 2~20자)</label><input id="newCode" class="inp" maxlength="20" placeholder="MBA26"></div>
+          <div><label class="f" for="newCode">게시판 코드 (자동 생성 · 고쳐 써도 돼요)</label><div style="display:flex;gap:6px"><input id="newCode" class="inp" maxlength="20" placeholder="k7rx4" autocapitalize="none" style="letter-spacing:2px;font-weight:700"><button id="newCodeDice" type="button" class="btn ghost" title="다른 코드 뽑기" aria-label="다른 코드 뽑기">🎲</button></div></div>
           <div style="flex:2"><label class="f" for="newTitle">게시판 제목</label><input id="newTitle" class="inp" maxlength="60" placeholder="2026 코핵2및실습"></div>
         </div>
         <div class="opts">
@@ -298,7 +297,7 @@ footer.copy a{color:var(--muted);margin-left:10px}
     </div>
     <div class="titlerow">
       <div class="tt"><div id="bMeta" class="bmeta"></div><h1 id="bTitle"></h1></div>
-      <button id="qrSmall" class="qrsmall hidden" type="button" title="눌러서 크게 보기" aria-label="접속 QR 크게 보기"><img alt="접속 QR"></button>
+      <div class="qrspot"><button id="qrSmall" class="qrsmall hidden" type="button" title="눌러서 크게·작게" aria-label="접속 QR 크게 보기"><img alt="접속 QR"></button></div>
     </div>
     <div id="bNotice" class="bnotice hidden"></div>
   </div>
@@ -352,10 +351,9 @@ footer.copy a{color:var(--muted);margin-left:10px}
 
 <div id="menu" class="menu hidden"></div>
 <div id="lightbox" class="lightbox hidden"><img alt="크게 보기"></div>
-<div id="qrBig" class="qrbig hidden" title="눌러서 닫기"><div class="qrcard"><img alt="접속 QR"><b id="qrCode"></b><small id="qrUrl"></small></div></div>
 <div id="toast" class="toast hidden"></div>
 
-<footer class="copy">© Hannjoo Lee, KSC/PCC · hannjoo@gmail.com<a href="?admin=1">관리자</a><span style="margin-left:10px;opacity:.6">v9</span></footer>
+<footer class="copy">© Hannjoo Lee, KSC/PCC · hannjoo@gmail.com<a href="?admin=1">관리자</a><span style="margin-left:10px;opacity:.6">v11</span></footer>
 
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
@@ -394,7 +392,7 @@ const COLORS = { yellow:'#fff3b0', pink:'#ffd9df', blue:'#d6e9ff', green:'#d8f2d
 const AV_COLORS = ['#e07a5f','#3d8bba','#81b29a','#c9a227','#9b6fc4','#d1606f','#4a9d9c','#8c7a5b'];
 
 const $ = s => document.querySelector(s);
-const CODE_RE = /^[A-Z0-9_-]{2,20}$/;
+const CODE_RE = /^[A-Za-z0-9_-]{2,20}$/;
 const URL_RE = /(https?:\/\/[^\s<>"']+)/g;
 const store = {
   get(k){ try{ return localStorage.getItem(k) || ''; }catch(e){ return ''; } },
@@ -413,7 +411,7 @@ function toast(t, dur = 2400){
 }
 const errCode = err => (err && (err.code || err.message)) ? ` (${String(err.code || err.message).slice(0,60)})` : '';
 function errToast(err){ console.error(err); toast('처리하지 못했어요. 권한이나 연결을 확인해 주세요.' + errCode(err), 6000); }
-const normCode = v => (v || '').trim().toUpperCase().replace(/\s+/g,'');
+const normCode = v => (v || '').trim().replace(/\s+/g,'');
 const ms = ts => (ts && ts.toMillis) ? ts.toMillis() : Date.now();
 const getPos = p => (typeof p.pos === 'number') ? p.pos : ms(p.createdAt);
 const fmtDate = ts => { const d = new Date(ms(ts)); return `${d.getFullYear()}.${d.getMonth()+1}.${d.getDate()}`; };
@@ -624,29 +622,49 @@ function renderRecent(){
   const list = recentList();
   $('#recent').classList.toggle('hidden', !list.length);
   $('#recentChips').replaceChildren(...list.map(g => {
-    const b = mk('button', 'chip', g.title || g.code); b.type = 'button';
-    b.append(mk('small', '', g.code));
-    b.addEventListener('click', () => {
-      $('#joinCode').value = g.code;
-      if ($('#joinName').value.trim()) $('#joinForm').requestSubmit(); else $('#joinName').focus();
-    });
+    const b = mk('button', 'chip', g.title || '게시판'); b.type = 'button';
+    b.addEventListener('click', () => showJoin(g.code));
     return b;
   }));
 }
 
 /* ---------- 입장 ---------- */
+// 링크(?b=코드)로 들어오면 게시판 제목 + 이름 칸만, 코드 없이 열리면 안내와 '참여했던 게시판'
+async function showJoin(code){
+  code = normCode(code);
+  $('#joinCode').value = code; $('#joinMsg').textContent = '';
+  $('#joinName').value = $('#joinName').value || store.get('lb_name');
+  renderRecent();
+  show('#joinScreen');
+  if (!CODE_RE.test(code)) {
+    $('#joinForm').classList.add('hidden');
+    $('#joinSub').textContent = recentList().length ? '받은 링크로 들어오거나, 아래에서 참여했던 게시판을 고르세요.' : '받은 링크로 다시 들어와 주세요.';
+    return;
+  }
+  $('#joinSub').textContent = '이름을 넣고 들어오세요.';
+  const known = recentList().find(g => g.code === code);
+  $('#joinBoard').textContent = known ? known.title : '';
+  $('#joinForm').classList.remove('hidden');
+  ($('#joinName').value ? $('#joinBtn') : $('#joinName')).focus();
+  try {
+    const snap = await getDoc(doc(db,'boards',code));
+    if ($('#joinCode').value !== code) return;
+    if (!snap.exists()) { forgetBoard(code); showJoin(''); $('#joinSub').textContent = '이 게시판은 없거나 삭제되었어요.'; return; }
+    $('#joinBoard').textContent = snap.data().title || '게시판';
+  } catch (err) { console.warn(err); if (!$('#joinBoard').textContent) $('#joinBoard').textContent = '게시판'; }
+}
 $('#joinForm').addEventListener('submit', async e => {
   e.preventDefault();
   const name = $('#joinName').value.trim();
   const code = normCode($('#joinCode').value);
   const msg = $('#joinMsg'); msg.textContent = '';
   if (!name) { msg.textContent = '이름을 입력해 주세요.'; return; }
-  if (!CODE_RE.test(code)) { msg.textContent = '게시판 코드를 확인해 주세요. (영문·숫자 2~20자)'; return; }
+  if (!CODE_RE.test(code)) { msg.textContent = '받은 링크로 다시 들어와 주세요.'; return; }
   const btn = $('#joinBtn'); btn.disabled = true;
   try {
     await ensureUser();
     const snap = await getDoc(doc(db,'boards',code));
-    if (!snap.exists()) { forgetBoard(code); renderRecent(); msg.textContent = '이 코드의 게시판이 없어요. 코드를 다시 확인해 주세요.'; return; }
+    if (!snap.exists()) { forgetBoard(code); showJoin(''); $('#joinSub').textContent = '이 게시판은 없거나 삭제되었어요.'; return; }
     state.name = name;
     store.set('lb_name', name);
     rememberBoard(code, snap.data().title || code);
@@ -674,7 +692,7 @@ let qrFor = '';
 async function showQr(code){
   const btn = $('#qrSmall');
   if (qrFor === code && btn.querySelector('img').src) { btn.classList.remove('hidden'); return; }
-  btn.classList.add('hidden'); qrFor = code;
+  btn.classList.add('hidden'); btn.classList.remove('big'); qrFor = code;
   try {
     const make = await loadQrLib();
     const url = boardLink(code);
@@ -682,12 +700,11 @@ async function showQr(code){
     const src = qr.createDataURL(8, 2);
     if (qrFor !== code) return;
     btn.querySelector('img').src = src;
-    $('#qrBig img').src = src; $('#qrCode').textContent = `코드 ${code}`; $('#qrUrl').textContent = url;
     btn.classList.remove('hidden');
   } catch (err) { console.warn(err); qrFor = ''; }
 }
-$('#qrSmall').addEventListener('click', () => $('#qrBig').classList.remove('hidden'));
-$('#qrBig').addEventListener('click', () => $('#qrBig').classList.add('hidden'));
+$('#qrSmall').addEventListener('click', e => { e.stopPropagation(); $('#qrSmall').classList.toggle('big'); });
+document.addEventListener('click', e => { if (!e.target.closest('#qrSmall')) $('#qrSmall').classList.remove('big'); });
 
 /* ---------- 게시판 ---------- */
 function openBoard(code, data, adminView){
@@ -731,9 +748,7 @@ function leaveBoard(){
   stopListen(); closeMenu();
   if (state.adminView) { flushUsage(); showAdmin(); return; }
   history.replaceState(null, '', `?b=${encodeURIComponent(state.code)}`);
-  $('#joinCode').value = state.code;
-  renderRecent();
-  show('#joinScreen');
+  showJoin(state.code);
 }
 $('#bBack').addEventListener('click', leaveBoard);
 const setBoard = patch => updateDoc(doc(db, ...bp()), patch).catch(errToast);
@@ -795,7 +810,7 @@ function render(){
 
   const allPosts = [...state.posts, ...state.anon].filter(visibleP);
   const people = new Set(state.posts.filter(visibleP).map(p => p.name).concat(cmtOn() ? state.comments.map(c => c.name) : []));
-  $('#bMeta').textContent = `코드 ${state.code} · 글 ${allPosts.length} · 참여 ${people.size}명 · ` + (state.adminView ? '관리자 보기' : state.name);
+  $('#bMeta').textContent = `글 ${allPosts.length} · 참여 ${people.size}명 · ` + (state.adminView ? '관리자 보기' : state.name);
   $('#bTitle').textContent = b.title || '';
   const notice = $('#bNotice');
   notice.classList.toggle('hidden', !locked);
@@ -1332,7 +1347,7 @@ function renderFree(){
 
   const all = [...(state.notes || []), ...(state.anotes || [])].filter(visibleP);
   const people = new Set((state.notes || []).filter(visibleP).map(n => n.name));
-  $('#bMeta').textContent = `코드 ${state.code} · 포스트잇 ${all.length} · 참여 ${people.size}명 · ` + (state.adminView ? '관리자 보기' : state.name);
+  $('#bMeta').textContent = `포스트잇 ${all.length} · 참여 ${people.size}명 · ` + (state.adminView ? '관리자 보기' : state.name);
   $('#bTitle').textContent = b.title || '';
   const notice = $('#bNotice');
   const msgs = [];
@@ -1556,7 +1571,7 @@ async function exportFree(code, board, asAdmin){
         + `<div class="by"><b>${esc(n.kind === 'anotes' ? '익명' : n.name)}</b></div></div>`;
     }).join('');
     const html = `<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(board.title)} (${esc(code)})</title>
+<title>${esc(board.title)}</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;800&family=Nanum+Pen+Script&family=Gamja+Flower&family=Gaegu:wght@700&family=Nanum+Myeongjo:wght@800&display=swap" rel="stylesheet">
 <style>
 body{margin:0;font-family:'Noto Sans KR','Malgun Gothic',system-ui,sans-serif;background:${t.bg};color:#2b2a27}
@@ -1568,7 +1583,7 @@ main{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:
 footer{text-align:center;color:#888;font-size:12px;padding:0 0 24px}
 @media print{body{background:#fff}}
 </style></head><body>
-<header><h1>${esc(board.title)}</h1><p>게시판 코드 ${esc(code)} · 내려받은 날 ${fmtDate({ toMillis:() => now.getTime() })} · 포스트잇 ${notes.length}개 (붙인 순서)</p></header>
+<header><h1>${esc(board.title)}</h1><p>내려받은 날 ${fmtDate({ toMillis:() => now.getTime() })} · 포스트잇 ${notes.length}개 (붙인 순서)</p></header>
 <main>${cards || '<p>포스트잇이 없어요.</p>'}</main>
 <footer>© Hannjoo Lee, KSC/PCC · hannjoo@gmail.com</footer></body></html>`;
     const ymd = `${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}`;
@@ -1633,7 +1648,7 @@ async function exportBoard(code, board, asAdmin){
     }).join('');
 
     const html = `<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(board.title)} (${esc(code)})</title><style>
+<title>${esc(board.title)}</title><style>
 body{margin:0;font-family:'Noto Sans KR','Malgun Gothic',system-ui,sans-serif;background:${t.bg};color:#2b2a27}
 header{padding:24px 28px 8px}header h1{margin:0;font-size:26px}header p{margin:4px 0 0;color:#6b665c;font-size:14px}
 .cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:18px;padding:16px 28px 40px;align-items:start}
@@ -1648,7 +1663,7 @@ header{padding:24px 28px 8px}header h1{margin:0;font-size:26px}header p{margin:4
 .none{color:#999;font-size:13px}footer{text-align:center;color:#888;font-size:12px;padding:0 0 24px}
 @media print{body{background:#fff}.cols{display:block}.col{break-inside:avoid-page}}
 </style></head><body>
-<header><h1>${esc(board.title)}</h1><p>게시판 코드 ${esc(code)} · 내려받은 날 ${fmtDate({ toMillis:() => now.getTime() })} · 글 ${posts.length}개</p></header>
+<header><h1>${esc(board.title)}</h1><p>내려받은 날 ${fmtDate({ toMillis:() => now.getTime() })} · 글 ${posts.length}개</p></header>
 <main class="cols">${colHtml}</main>
 <footer>© Hannjoo Lee, KSC/PCC · hannjoo@gmail.com</footer></body></html>`;
 
@@ -1762,22 +1777,40 @@ $('#googleBtn').addEventListener('click', async () => {
 });
 $('#adminLogout').addEventListener('click', async e => { e.preventDefault(); await signOut(auth); });
 
+/* 무작위 게시판 코드: 5자리 소문자+숫자, 헷갈리는 글자(l·o·0·1) 제외 */
+const CODE_CHARS = 'abcdefghijkmnpqrstuvwxyz23456789';   // l·o·0·1 제외
+function randomCode(n = 5){
+  const a = new Uint32Array(n); crypto.getRandomValues(a);
+  return Array.from(a, v => CODE_CHARS[v % CODE_CHARS.length]).join('');
+}
+let codeIsAuto = false;
+function fillRandomCode(){ $('#newCode').value = randomCode(); codeIsAuto = true; }
+$('#newCodeDice').addEventListener('click', fillRandomCode);
+$('#newCode').addEventListener('input', () => { codeIsAuto = false; const el = $('#newCode'), p = el.selectionStart; el.value = el.value.toLowerCase(); try { el.setSelectionRange(p, p); } catch (_) {} });
+fillRandomCode();
+
 $('#createForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const code = normCode($('#newCode').value), title = $('#newTitle').value.trim();
+  let code = normCode($('#newCode').value); const title = $('#newTitle').value.trim();
   const msg = $('#createMsg'); msg.textContent = '';
-  if (!CODE_RE.test(code)) { msg.textContent = '게시판 코드는 영문·숫자·-·_ 2~20자로 정해 주세요.'; return; }
+  if (!CODE_RE.test(code)) { msg.textContent = '게시판 코드는 영어 소문자·숫자 2~20자로 정해 주세요.'; return; }
   if (!title) { msg.textContent = '게시판 제목을 입력해 주세요.'; return; }
   try {
-    const ref = doc(db,'boards',code);
-    if ((await getDoc(ref)).exists()) { msg.textContent = '이미 있는 코드예요. 다른 코드를 써 주세요.'; return; }
+    let ref = doc(db,'boards',code);
+    if ((await getDoc(ref)).exists()) {
+      if (!codeIsAuto) { msg.textContent = '이미 있는 코드예요. 다른 코드를 쓰거나 🎲을 눌러 주세요.'; return; }
+      // 자동 코드가 겹치면 겹치지 않을 때까지 다시 뽑기
+      let tries = 0;
+      do { code = randomCode(); ref = doc(db,'boards',code); } while ((await getDoc(ref)).exists() && ++tries < 10);
+      $('#newCode').value = code;
+    }
     const free = (document.querySelector('input[name="newType"]:checked') || {}).value === 'free';
     const data = free
       ? { title, type:'free', locked:false, archived:false, moveLocked:false, anonAllowed:$('#newAnon').checked, comments:false, allowColumns:false, theme:state.newTheme, createdAt:serverTimestamp() }
       : { title, type:'columns', locked:false, archived:false, allowColumns:$('#newCols').checked, comments:$('#newCmts').checked, theme:state.newTheme, createdAt:serverTimestamp() };
     await setDoc(ref, data);
     if (!free) await addDoc(collection(ref,'columns'), { title:'구분', anon:false, order:Date.now(), uid:state.user.uid, createdAt:serverTimestamp() });
-    $('#newCode').value = ''; $('#newTitle').value = '';
+    $('#newTitle').value = ''; fillRandomCode();
     openBoard(code, data, true);
   } catch (err) { errToast(err); }
 });
@@ -1788,11 +1821,7 @@ setInterval(() => { if (!$('#boardScreen').classList.contains('hidden') && $('#c
 if (params.has('admin')) {
   showAdmin();
 } else {
-  $('#joinName').value = store.get('lb_name');
-  $('#joinCode').value = normCode(params.get('b')) || (recentList()[0] || {}).code || '';
-  renderRecent();
-  show('#joinScreen');
-  ($('#joinName').value ? $('#joinCode') : $('#joinName')).focus();
+  showJoin(params.get('b') || '');
 }
 </script>
 </body>
